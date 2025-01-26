@@ -49,6 +49,7 @@ void history_write(void){
         write_char(cur_char->s);
         kfree(cur_char);
     }
+    cur_size = 0;
 }
 
 

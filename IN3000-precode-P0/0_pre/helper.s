@@ -164,10 +164,8 @@ get_char:
 # ###################################################### #
 write_char:
     pushw %bx
-
     movb $0x0A, %ah
-    //movb 6(%esp), %al
-    movb $0x41, %al
+    movb 6(%esp), %al
     movb $0, %bh
     movw $1, %cx
 
