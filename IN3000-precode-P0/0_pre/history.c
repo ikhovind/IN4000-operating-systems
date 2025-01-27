@@ -3,6 +3,7 @@ __asm__(".code16gcc");
 
 #include "history.h"
 #include "allocator.h"
+#include "shell.h"
 
 static unsigned int max_size, cur_size;
 static char_t *ll_start;
@@ -28,26 +29,38 @@ void history_put(char s){
         return;
     }
     if (cur_size == 0) {
-        allocator_init();
         ll_start = kzalloc(sizeof(char_t));
+        ll_start->s = s;
     }
-    char_t *last_char = ll_start;
-    for (int i = 0; i < cur_size; i++) {
-        last_char = last_char->next;
-    }
+    else {
+        char_t *last_char = ll_start;
+        while (last_char->next != NULL) {
+            last_char = last_char->next;
+        }
 
-    char_t *new_char = kzalloc(sizeof(char_t));
-    new_char->s = s;
-    new_char->prev = last_char;
-    last_char->next = new_char;
+        last_char->next = kzalloc(sizeof(char_t));
+        last_char->next->s = s;
+        last_char->next->prev = last_char;
+    }
+    cur_size++;
 }
 
 void history_write(void){
+    char* buf = kzalloc(cur_size * sizeof(char) + 2);
+    char_t *cur_char = ll_start;
     for (int i = 0; i < cur_size; i++) {
-        char_t *cur_char = ll_start;
-        ll_start = ll_start->next;
-        write_char(cur_char->s);
-        kfree(cur_char);
+        buf[i] = cur_char->s;
+        cur_char = cur_char->next;
+    }
+    buf[cur_size] = '\n';
+    buf[cur_size + 1] = '\0';
+    write_line(buf);
+    kfree(buf);
+
+    while (ll_start != NULL) {
+        char_t *next = ll_start->next;
+        kfree(ll_start);
+        ll_start = next;
     }
     cur_size = 0;
 }
