@@ -1,0 +1,44 @@
+\documentclass{article}
+
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage[parfill]{parskip} % New line between paragraphs, no indentation
+
+\pagestyle{fancy}
+\fancyhf{} % clear all header and footer fields
+\fancyhead[L]{IN3000/IN4000 - P1} % left header
+\fancyhead[R]{Ingebrigt Hovind \& Alexander Götting} % right header
+\renewcommand{\headrulewidth}{0pt} % remove the horizontal line
+
+\AddToHook{cmd/section/before}{\clearpage}
+
+\title{IN4000/IN3000 - Spring 2025 \\
+\vspace{0.5cm}
+\large P1 Design Document
+}
+\author{Ingebrigt Hovind \& Alexander Götting}
+\date{\today}
+
+\begin{document}
+    \begin{titlepage}
+        \maketitle
+    \end{titlepage}
+
+    \section{Project Purpose}
+    This and the following sections are taken from:
+    \url{https://github.uio.no/IN3000/TAs-Tips-and-Tricks/blob/master/files/how-to-design-document.pdf}
+
+    Write a few paragraphs describing what the project does.
+    \section{High level design}
+    Define high level entities in your design.
+    \section{Low level design}
+    For each entity define the follwoing numbered list:
+    \begin{enumerate}
+        \item Usage
+        \item Configuration
+        \item Model
+        \item Interaction
+    \end{enumerate}
+    \section{Benefits, Assumptions, risks/issues}
+    Top 5-6 benefits. \textbf{ALL} assumptions and \textbf{ALL} risks/issues.
+\end{document}
