@@ -1,6 +1,7 @@
 \documentclass{article}
 
 \usepackage{fancyhdr}
+\usepackage{xurl}
 \usepackage{hyperref}
 \usepackage[parfill]{parskip} % New line between paragraphs, no indentation
 
@@ -24,8 +25,27 @@
         \maketitle
     \end{titlepage}
 
+    \section{Theory questions}
+    \begin{enumerate}
+        \item \textbf{What are the jobs that the bootloader should do?}
+
+        The bootloader is a small program which loaded after the ROM code has
+        initialized the hardware. The bootloader is responsible for loading the
+        operating system, setting up the stack and invoking the operating system.
+
+        The bootloader is located at 0x07C0:0x0000. The initial loaded bootblock
+        is 1 sector, which is 512 bytes. This has to then load the operating system,
+        or load a larger bootblock in memory, which then finally loads the operating system.
+
+        For our project, the bootloader should be entirely contained in 512 bytes
+        and then load the operating system directly.
+
+        \item \textbf{Draw the memory image after the kernel has been 
+            loaded (including the kernel itself and the bootloader), 
+        and note and comment important addresses.}
+    \end{enumerate}
     \section{Project Purpose}
-    This and the following sections are taken from:
+    This and the following sections are taken from: 
     \url{https://github.uio.no/IN3000/TAs-Tips-and-Tricks/blob/master/files/how-to-design-document.pdf}
 
     Write a few paragraphs describing what the project does.

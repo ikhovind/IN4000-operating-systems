@@ -1,0 +1,6 @@
+bootblock
+bootblock.o
+createimage
+createimage.o
+kernel
+kernel.o
