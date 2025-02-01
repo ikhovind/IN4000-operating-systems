@@ -2,7 +2,9 @@
 
 \usepackage{fancyhdr}
 \usepackage{xurl}
+\usepackage{tikz}
 \usepackage{hyperref}
+\usepackage{amsmath}
 \usepackage[parfill]{parskip} % New line between paragraphs, no indentation
 
 \pagestyle{fancy}
@@ -12,6 +14,10 @@
 \renewcommand{\headrulewidth}{0pt} % remove the horizontal line
 
 \AddToHook{cmd/section/before}{\clearpage}
+
+\newcommand\topwg[2]{%
+  \makebox[3ex][l]{\makebox[2ex][r]{\tiny{#1}}}\belowbaseline[-.3\ht\strutbox]{#2}
+}
 
 \title{IN4000/IN3000 - Spring 2025 \\
 \vspace{0.5cm}
@@ -28,6 +34,8 @@
     \section{Theory questions}
     \begin{enumerate}
         \item \textbf{What are the jobs that the bootloader should do?}
+        
+        \textbf{This should be ~10 lines, the rest should be moved into other parts of the design document}
 
         The bootloader is a small program which loaded after the ROM code has
         initialized the hardware. The bootloader is responsible for loading the
@@ -40,15 +48,118 @@
         For our project, the bootloader should be entirely contained in 512 bytes
         and then load the operating system directly.
 
+        Within these 512 bytes, the bootloader should:
+
+        (I have not mentioned anything about the segment registers, I am not sure if we need to set these up or not)
+
+        \begin{itemize}
+            \item Load the operating system from the USB drive.
+                Loading the operating system from the USB drive is done via the BIOS interrupt 0x13.
+                The registers which needs to be set in order to read from the disk are:
+                \begin{itemize}
+                    \item ah = 0x02. This indicates that the bootloader wants to read from the disk.
+                    \item al = the number of sectors to read. which is a value between 1 and 128.
+                    \item ch, cl, dh and dl registers:
+
+                        \begin{itemize}
+                            \item Set the ch register to the cylinder number. This can be found using the formula:
+                                \[
+                                    cylinder = \frac{address}{SPT * HPC}
+                                \]
+
+                            \item Set the cl register to the sector number. This can be found using the formula:
+                                \[
+                                    sector = 1 + address \mod SPT
+                                \]
+
+                            \item Set the dh register to the head number. This can be found using the formula:
+                                \[
+                                    head = \frac{address}{SPT} \mod HPC
+                                \]
+
+                            \item The dl register will contain the drive which was booted from, and does not need to be set.
+
+
+                        For this assignment, we can assume that SPT = 63 and that we do not need to read more than 1 cylinder. HPC will therefore be ????.
+                        \end {itemize}
+                \end{itemize}
+
+                After this is done, the bootloader should check return value of the interrupt.
+                If the read was not successful the bootloader should halt the system.
+                If it was successful, the bootloader can continue to the next step:
+            \item Set up the stack frame for the kernel.
+
+                We do not need to set up the text or data segments, as these are contained in the kernel when 
+
+                The bootloader does need to set up the stack frame:
+                
+                This is done by setting the following registers:
+                \begin{itemize}
+                    \item Set the base pointer to the top of the stack. This is at the end of the kernel code.
+                        This location can be found by adding the size of the kernel to 0x8000, which will be the base location of the kernel.
+
+                        The size of the kernel can be found by finding the amount of memory read from disk.
+                    \item Set the stack pointer. Since the stack is empty this can be set to the same value as the base pointer.
+
+                    \item Do we need to set the heap in any way??
+                        I assume not since that only becomes relevant when allocating memory which we dont do???
+                \end{itemize}
+            \item jump to the kernel.
+                The final step of the bootloader is to start the execution of the kernel.
+                This can be done by jumping to the start of the kernel code
+                which is located at 0x8000.
+            
+        \end{itemize}
+
         \item \textbf{Draw the memory image after the kernel has been 
             loaded (including the kernel itself and the bootloader), 
         and note and comment important addresses.}
+
+        This will probably be easier to draw by hand
+        or in some other program, but I did a small doodle in latex below:
+
+        % Define some settings for the stack
+        \begin{center}
+            \begin{tikzpicture}
+              % Basic settings for the memory layout
+              \def\memwidth{8}  % Total width of the memory region
+              \def\blkheight{0.8}  % Height of each memory block
+              
+              % Higher memory segments
+              \draw (0, 0) rectangle (\memwidth, -3*\blkheight);
+
+              % Higher memory segments
+              \draw (0, -6 * \blkheight) rectangle (\memwidth, -8*\blkheight);
+
+              % Higher memory segments
+              \draw (0, -8 * \blkheight) rectangle (\memwidth, -9*\blkheight);
+              \draw (0, -9 * \blkheight) rectangle (\memwidth, -10*\blkheight);
+              \draw (0, -10 * \blkheight) rectangle (\memwidth, -11*\blkheight);
+              \draw (0, -11 * \blkheight) rectangle (\memwidth, -11*\blkheight);
+
+              % Arrows
+              \draw[-stealth, thick] (\memwidth / 2, -3 * \blkheight) -- (\memwidth / 2, -3 * \blkheight - 1) node[midway,right]{Stack growing};
+              \draw[-stealth, thick] (\memwidth / 2, -6 * \blkheight) -- (\memwidth / 2, -3 * \blkheight - 1.1) node[midway,right]{Heap growing};
+              % Footer label for entire memory
+              \node[font=\small] at (\memwidth/2, 0.5) {Memory Layout (Illustrative)};
+
+            \end{tikzpicture}
+        \end{center}
+
     \end{enumerate}
+
+
     \section{Project Purpose}
     This and the following sections are taken from: 
     \url{https://github.uio.no/IN3000/TAs-Tips-and-Tricks/blob/master/files/how-to-design-document.pdf}
 
     Write a few paragraphs describing what the project does.
+
+    The purpose of this project is to write a simple boot loader and
+    a tool to write this to a USB flash drive, in order to be able
+    to boot a dummy OS.
+    
+
     \section{High level design}
     Define high level entities in your design.
     \section{Low level design}
