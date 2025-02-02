@@ -6,6 +6,11 @@
 \usepackage{hyperref}
 \usepackage{amsmath}
 \usepackage[parfill]{parskip} % New line between paragraphs, no indentation
+\usepackage{geometry}
+
+\addtolength{\oddsidemargin}{-.400in}
+\addtolength{\evensidemargin}{-.000in}
+\addtolength{\textwidth}{0.8in}
 
 \pagestyle{fancy}
 \fancyhf{} % clear all header and footer fields
@@ -51,6 +56,8 @@
         Within these 512 bytes, the bootloader should:
 
         (I have not mentioned anything about the segment registers, I am not sure if we need to set these up or not)
+
+        The kernel uses 16-bit instructions, so we do not *have* to enter protected mode.
 
         \begin{itemize}
             \item Load the operating system from the USB drive.
