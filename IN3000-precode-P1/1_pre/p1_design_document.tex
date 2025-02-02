@@ -102,13 +102,13 @@
                 
                 This is done by setting the following registers:
                 \begin{itemize}
-                    \item Set the base pointer to the top of the stack. This is at the end of the kernel code.
-                        This location can be found by adding the size of the kernel to 0x8000, which will be the base location of the kernel.
+                    \item Set the base pointer to the top of the stack. Where is this (????)
+                        Can we just set it to the highest accessible memory? Are we only running in real mode? If so, what is the highest accessible memory?
 
-                        The size of the kernel can be found by finding the amount of memory read from disk.
                     \item Set the stack pointer. Since the stack is empty this can be set to the same value as the base pointer.
 
                     \item Do we need to set the heap in any way??
+                        The heap grows upward from the end of the kernel, so should not matter.
                         I assume not since that only becomes relevant when allocating memory which we dont do???
                 \end{itemize}
             \item jump to the kernel.
@@ -169,8 +169,29 @@
 
     \section{High level design}
     Define high level entities in your design.
+    What parts?
+    
+    Bootloader.
+        Why is this needed
+
+    Kernel
+        Dummy kernel - given. Size of kernel, does it matter? Can we assume that
+        we can just execute the first instruction from this, or do we need
+        to jump to a specific label?
+
+    Linux tool to create image
+        Why is this needed, what considerations does it have to take into account
+    
     \section{Low level design}
     For each entity define the follwoing numbered list:
+
+    Overview for
+
+    Bootloader
+        Step by step what does it do and why
+
+    Linux tool
+
     \begin{enumerate}
         \item Usage
         \item Configuration
@@ -179,4 +200,8 @@
     \end{enumerate}
     \section{Benefits, Assumptions, risks/issues}
     Top 5-6 benefits. \textbf{ALL} assumptions and \textbf{ALL} risks/issues.
+
+    Transform this to "future work"?
+
+    E.g. entering protected mode, more than 63 sectors (if we can't figure it out) etc.
 \end{document}
