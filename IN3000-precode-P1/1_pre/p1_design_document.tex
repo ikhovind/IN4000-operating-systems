@@ -42,22 +42,16 @@
         
         \textbf{This should be ~10 lines, the rest should be moved into other parts of the design document}
 
-        The bootloader is a small program which loaded after the ROM code has
-        initialized the hardware. The bootloader is responsible for loading the
-        operating system, setting up the stack and invoking the operating system.
+        The bootloader is a small program which is automatically loaded by the BIOS after hardware initialization.
+        It is responsible for loading the operating system to memory, setting up the stack and invoking the operating system.
 
-        The bootloader is located at 0x07C0:0x0000. The initial loaded bootblock
+        It is located at 0x07C0:0x0000. The initial loaded bootblock
         is 1 sector, which is 512 bytes. This has to then load the operating system,
         or load a larger bootblock in memory, which then finally loads the operating system.
 
-        For our project, the bootloader should be entirely contained in 512 bytes
-        and then load the operating system directly.
-
-        Within these 512 bytes, the bootloader should:
-
-        (I have not mentioned anything about the segment registers, I am not sure if we need to set these up or not)
-
-        The kernel uses 16-bit instructions, so we do not *have* to enter protected mode.
+        In order to work, the OS needs correctly initialised segment registers. 
+        Code and data segments are set to point to the beginning of the OS instructions at 0x08000. 
+        The stack is then placed 4KB "above" the full OS in memory to allow for a sufficiently large stack that does not overwrite crucial information.
 
         \begin{itemize}
             \item Load the operating system from the USB drive.
