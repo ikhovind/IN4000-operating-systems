@@ -7,6 +7,7 @@
 \usepackage{amsmath}
 \usepackage[parfill]{parskip} % New line between paragraphs, no indentation
 \usepackage{geometry}
+\usepackage{float}
 
 \addtolength{\oddsidemargin}{-.400in}
 \addtolength{\evensidemargin}{-.000in}
@@ -14,7 +15,7 @@
 
 \pagestyle{fancy}
 \fancyhf{} % clear all header and footer fields
-\fancyhead[L]{IN3000/IN4000 - P1} % left header
+\fancyhead[L]{IN3000/IN4000 - Group 2 - P1} % left header
 \fancyhead[R]{Ingebrigt Hovind \& Alexander Götting} % right header
 \renewcommand{\headrulewidth}{0pt} % remove the horizontal line
 
@@ -38,11 +39,8 @@
     \end{titlepage}
 
     \section{Theory questions}
-    \begin{enumerate}
-        \item \textbf{What are the jobs that the bootloader should do?}
+    \subsection{What are the jobs that the bootloader should do?}
         
-        \textbf{This should be ~10 lines, the rest should be moved into other parts of the design document}
-
         The bootloader is a small program which is automatically loaded by the BIOS after hardware initialization.
         It is responsible for loading the operating system to memory, setting up the stack and invoking the operating system.
 
@@ -54,6 +52,22 @@
         Code and data segments are set to point to the beginning of the OS instructions at 0x08000. 
         The stack is then placed 4KB "above" the full OS in memory to allow for a sufficiently large stack that does not overwrite crucial information.
 
+    \subsection{Draw the memory image after the kernel has been loaded (including the kernel itself and the bootloader), and note and comment important addresses.}
+    \begin{figure}[H]
+        \centering
+        \includegraphics[scale=0.4]{DesignResources/MemoryAfterBoot.drawio.png}
+        \caption{Memory image after kernel has been loaded}
+    \end{figure}
+
+    0x07C00 is the standard address that BIOS loads the first sector of the boot device to.
+    Therefore the bootloader occupies 512 bytes from there (until 0x07E00).
+
+    The operating system is expected to be loaded to 0x08000. 
+    Since the size of the OS is determined during creation of the image, the OS stack can be comfortably placed in the 4KB right after it. 
+
+
+    \begin{enumerate}
+        \item{bla}
         \begin{itemize}
             \item Load the operating system from the USB drive.
                 Loading the operating system from the USB drive is done via the BIOS interrupt 0x13.
@@ -112,10 +126,6 @@
                 which is located at 0x8000.
             
         \end{itemize}
-
-        \item \textbf{Draw the memory image after the kernel has been 
-            loaded (including the kernel itself and the bootloader), 
-        and note and comment important addresses.}
 
         This will probably be easier to draw by hand
         or in some other program, but I did a small doodle in latex below:
