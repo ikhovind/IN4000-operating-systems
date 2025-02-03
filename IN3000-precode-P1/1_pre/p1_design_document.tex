@@ -163,20 +163,34 @@
     
 
     \section{High level design}
-    Define high level entities in your design.
-    What parts?
-    
-    Bootloader.
-        Why is this needed
+    In order to boot a custom OS, we need several components to work together.
+    First of all, we need a bootloader. This will sit at the first 512 bytes after
+    0x7c00 and will be responsible for loading the kernel into memory from the 
+    USB drive. The bootloader will Then set up the stack frame for the kernel
+    and long jump to the beginning of the kernel code.
 
-    Kernel
-        Dummy kernel - given. Size of kernel, does it matter? Can we assume that
-        we can just execute the first instruction from this, or do we need
-        to jump to a specific label?
+    In a normal application, or one where the kernel is compiled using 32-bit
+    instructions, the bootloader would also need to enter protected mode before
+    handing over control. But this is not needed in our dummy application.
 
-    Linux tool to create image
-        Why is this needed, what considerations does it have to take into account
-    
+    For this assignment, we have been given a dummy kernel to use when testing
+    our bootloader. In order to successfully boot from a USB you need to insert 
+    the bootloader and kernel into the same binary file, before writing it to the
+    USB stick. When booting from the USB, the BIOS will load the first 512 bytes
+    into 0x07c0. As mentioned above, this bootloader then has to load the kernel
+    into memory. The kernel is located in the sections immediately succeeding the
+    bootloader on the USB stick. For this task we only have to handle kernels up
+    to a size of 63 sectors of 512 bytes each.
+
+    In order to correctly write the kernel and bootloader to an USB stick, we
+    need to use the createimage binary. This does *write about stripping ELF 
+    headers* *write about writing the files to to the USB stick, mention 
+    something about padding* *What does padding mean in this context? Aligning
+    with every 512 bytes?
+
+    From P1 presentation:
+     "always keep in mind one word: padding"
+
     \section{Low level design}
     For each entity define the follwoing numbered list:
 
