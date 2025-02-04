@@ -66,7 +66,19 @@
 
 
     \section{Introduction}
-    Should we have a brief introduction of the purpose of the project?
+    This is an university exercise, teaching us about the interconnections between BIOS, bootblock and operating system.
+    We learn how to initialise memory for kernel use, how to set segment registers and practice ASM and C. 
+
+    On startup, the code for the operating system is somewhere in secondary memory and the computer has to "find" it somehow.
+    This process of loading itself into memory is called bootstrapping and it starts with the bootloader.
+    The bootloader is a small piece of code, in a position fixed by convention and identified by a magic number, that BIOS can find, load and execute.
+
+    When control is handed over to the bootloader it knows where to find the rest of the operating system, initialise it and hand over control once again. 
+
+    That procedure is happening on a very low level and therefore the boot medium needs to be specially formatted. 
+    Here, an image creation program strips ELF metadata and pads the bootblock according to sector borders. \\
+    The finished package is written directly as a bytestream to a blank stick, it should not be a file in a file system. 
+    That would be overhead that makes it impossible for BIOS to correctly load the bootloader.
 
 
 
