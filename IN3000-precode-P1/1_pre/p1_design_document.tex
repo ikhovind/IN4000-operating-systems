@@ -43,16 +43,16 @@
         The bootloader is a small program which is automatically loaded by the BIOS after hardware initialization.
         It is responsible for loading the operating system to memory, setting up the stack and invoking the operating system.
 
-        It is located at 0x07C0:0x0000. The initial loaded bootblock
+        It is located at 0x07C00. The initial loaded bootblock
         is 1 sector, which is 512 bytes. This has to then load the operating system,
         or load a larger bootblock in memory, which then finally loads the operating system.
 
         In order to work, the OS needs correctly initialised segment registers.
         Code and data segments are set to point to the beginning of the OS instructions at 0x08000.
-        The stack is then placed 4KiB "above" the full OS in memory to allow for a sufficiently large stack that does not overwrite crucial information.
+        The stack is then placed 4 KiB "above" the full OS in memory to allow for a sufficiently large stack that does not overwrite crucial information.
 
     \subsection{Draw the memory image after the kernel has been loaded (including the kernel itself and the bootloader), and note and comment important addresses.}
-    \begin{figure}[H]
+    \begin{figure}[H] \label{memoryimage}
         \centering
         \includegraphics[scale=0.4]{DesignResources/MemoryAfterBoot.drawio.png}
         \caption{Memory image after kernel has been loaded}
@@ -62,11 +62,11 @@
     Therefore the bootloader occupies 512 bytes from there (until 0x07E00).
 
     The operating system is expected to be loaded to 0x08000. 
-    Since the size of the OS is determined during creation of the image, the OS stack can be comfortably placed in the 4KiB right after it. 
+    Since the size of the OS is determined during creation of the image, the OS stack can be comfortably placed in the 4 KiB right after it. 
 
 
     \section{Introduction}
-    This is an university exercise, teaching us about the interconnections between BIOS, bootblock and operating system.
+    This is an university exercise meant to teach us about the interconnections between BIOS, bootblock and operating system.
     We learn how to initialise memory for kernel use, how to set segment registers and practice ASM and C. 
 
     On startup, the code for the operating system is somewhere in secondary memory and the computer has to "find" it somehow.
@@ -76,9 +76,9 @@
     When control is handed over to the bootloader it knows where to find the rest of the operating system, initialise it and hand over control once again. 
 
     That procedure is happening on a very low level and therefore the boot medium needs to be specially formatted. 
-    Here, an image creation program strips ELF metadata and pads the bootblock according to sector borders. \\
-    The finished package is written directly as a bytestream to a blank stick, it should not be a file in a file system. 
-    That would be overhead that makes it impossible for BIOS to correctly load the bootloader.
+    Here, an image creation program strips ELF metadata and pads the bootblock according to sector borders.
+    The finished package is written directly as a bytestream to a blank drive, to allow the operating system
+    to boot from it.
 
 
 
@@ -122,26 +122,35 @@
     \end{figure}
 
     \section{Low level design}
-        This section will contain a detailed description of the implementation
-        needed for this project. This consists of the bootloader and the
+        This section will contain a detailed description of what needs 
+        to be implemented for this project. This consists of the bootloader and the
         createimage tool.
 
         \subsection{Bootloader}
         The bootloader is a small program, contained entirely within 512 bytes
         and is responsible for loading the kernel. The bootloader will be placed
         in the first 512 bytes of the USB drive, and will be loaded as a boot
-        sector by the BIOS. In order to be recognized as a boot sector, the bootloader
-        has to end with the magic number 0xAA55. This means that if the bootloader
-        contains less that 510 bytes of code, it has to be padded with zeros.
+        sector by the BIOS. In order to be recognized as a boot sector, byte 511 
+        and byte 512 has to be the
+        magic number 0xAA55. This means that if the bootloader
+        contains less that 510 bytes, it has to be padded with zeros.
         The padding is done in the assembly file itself via: \texttt{.zero 510-(\.\-\_start)}
-        and the magic number is then added by \texttt{.word 0xaa55}. \\
-        It would also be possible to add padding and magic number in createimage.c, 
-        however this would increase complexity and therefore it is important to handle this as early as possible. 
-        This reduces the possibility of errors during creation
-        of the image but it puts the responsibility for fulfilling these standards in 
-        the hands of the person creating the bootblock.
+        and the magic number is then added by \texttt{.word 0xaa55}.
 
-        \subsubsection{Loading the kernel}
+        Another possible solution would be to add padding and the magic number 
+        in the createimage tool. 
+        This would however add complexity and make it
+        less explicit for the assembly programmer what is exactly needed in the 
+        bootloader, and how many bytes they really have available to them.
+        By handling the padding and magic bytes as early as possible, we can
+        also verify the format later in the toolchain, allowing us to catch errors
+        earlier in the process. A possible advantage of handling the padding
+        in the createimage tool is that you could write a simpler bootloader
+        assembly file, but it would obfuscate the requirements more, making
+        it harder to for example know that you only have 510 bytes available,
+        not counting the \texttt{os\_size}, which is included later.
+
+        \subsubsection{Loading the kernel} \label{loadingthekernel}
         As mentioned above, the bootloader is responsible for loading the kernel.
         The first step to do this is to load the kernel into memory from the USB drive.
         This is done by using the BIOS interrupt 0x13. Where the data is read from
@@ -164,21 +173,22 @@
             head = \frac{address}{SPT} \mod HPC
         \]
 
-        Where SPT is the number of sectors per track, and HPC is the number of heads per cylinder.
-        For our assignment, we can assume that SPT = 63 and that we do not need to read more than
+        Where SPT is the number of sectors per track, address is the index of the 512-byte region we want to read,
+        and HPC is the number of heads per cylinder.
+        For our assignment we can assume that we do not need to read more than
         1 cylinder. Because a USB drive does not intrinsically have a Cylinder-Head-Sector geometry,
         the functionality is instead emulated. We can therefore use the highest possible values for our
         sectors. This means that we can set SPT = 63 and HPC = 255.
 
         Because we do not have to support more than 63 sectors, we do not have to update the
-        cylinter, head or sector number. We can rely entirely on the al register to read the
+        cylinder, head or sector number. We can rely entirely on the al register to read the
         necessary number of sectors.
 
         \begin{center}
             \noindent\begin{minipage}{\textwidth}
 
         Using the above formulas, we can make the assumption that we are reading the kernel from
-        the second sector which has the address 1 (counting starts with 0), and get the following values:
+        the second sector which has the address 1 (since the regions are zero-indexed), and get the following values:
 
             \[
                 cylinder = \frac{1}{63 * 255} \approx 0
@@ -200,7 +210,9 @@
                 \vspace {0.3cm}
 
                 \begin{center}
-                    \begin{tabular}{|c | c | c | c |}
+
+                    \begin{figure}[H]
+                    \begin{tabular}{|c | c | c | c |} 
                          \hline
                          Register & Function & Value & Explanation \\ [0.5ex]
                          \hline\hline
@@ -223,6 +235,10 @@
                          bx & Offset to write to & 0x8000 & \\
                          \hline
                     \end{tabular}
+
+                    \caption{Overview of which registers to set when reading the kernel.}
+                    \label{int13hregs}
+                \end{figure}
                 \end{center}
             \end{minipage}
         \end{center}
@@ -234,7 +250,7 @@
 
 
         \subsubsection{Setting up the stack frame for the kernel}
-        After the kernel has been loaded into memroy, the bootloader needs to
+        After the kernel has been loaded into memory, the bootloader needs to
         set up the stack frame, before the kernel can start execution.
 
         This involves setting the stack segment register, along with the stack pointer
@@ -249,8 +265,9 @@
         been given, we have chosen the somewhat arbitrary size of 4 KiB. This
         gives the stack room to grow, but does not take up too much memory.
         We therefore set the stack pointer
-        to 0x1000. Since the stack is empty, the base pointer can be set to the same value. \\
-        Also see Figure 1.
+        to 0x1000, which will point to 0x9000 in combination with the stack segment.
+        Since the stack is empty, the base pointer can be set to the same value.
+        See figure \ref{memoryimage}.
 
         After the stack frame has been set up, the bootloader will set up the remaining
         registers. This includes setting the data segment and code segment registers
@@ -264,6 +281,8 @@
         is the first instruction located in the binary file. This is clearly the case
         for the dummy kernel we have been given. For a more complicated kernel, we would
         have to use the linker to resolve a jump to a labeled entry point.
+        This would allow us to define the kernel more freely, but would
+        introduce uneeded complexity for our case.
 
         \subsection{createimage}  \label{createimage}
         Due to the unique limitations of when booting an operating system, we
@@ -280,9 +299,9 @@
         Normally, an ELF file contains information about the contained program
         which is useful when executing the program or linking it with other
         files, but since we have no way of making 
-        sense of this format, we cannot use any of this extra information.
-        When booting, we therefore assume that the first bytes read
-        from our kernel and the bootloader will be instructions, and can
+        sense of this format we cannot use any of this extra information.
+        When booting we therefore assume that the first bytes read
+        from our kernel and the bootloader will be instructions and can
         be executed directly. We therefore have to strip all excess data 
         from the ELF file. 
 
@@ -294,22 +313,23 @@
 
         When reading the ELF files, createimage will find the location of the
         executable code by iterating the section and finding the one marked as
-        executable code. Programatically this can be done through the elh.h
+        executable code. Programatically this can be done through the \texttt{elf.h}
         library. The ELF file is read into the \texttt{Elf32\_Ehdr} structure,
         and the offset to the section header table file offset is found in the
-        \texttt{e\_shoff} field. In the same structure we can fine the number of
-        entries in the section header table in the \texttt{e\_shnum} field.
+        \texttt{e\_shoff} field. 
         We first find the section name string table, through the \texttt{e\_shstrndx}
-        element. After this has been found, we can go back to the start of the
-        section header table. We now iterate over all the elements,
-        casting the each element to a \texttt{Elf32\_Shdr} structure, and
-        comparing its \texttt{sh\_name} field to the string ".text". When we find
+        element. We then iterate over all the elements, with the number of elements
+        being given by \texttt{e\_shnum}.
+        We cast each element to a \texttt{Elf32\_Shdr} structure.
+        We can find the name by indexing into the section name string table,
+        using the index found in the \texttt{sh\_name} field.
+        This name is compared to the string ".text". When we find
         a match, we can read the \texttt{sh\_offset} and \texttt{sh\_size} fields.
-        This allows us to find the instructions, which are located from
+        This allows us to find the instructions which are located from
         \texttt{sh\_offset} to \texttt{sh\_offset + sh\_size}.
 
         For the size of the operating system, we can use the \texttt{sh\_size} field
-        found in hte previous step. This will be the size of the kernel.
+        found in the previous step. This will be the size of the kernel.
 
         After processing the kernel and finding the size, we need to write the size
         to the bootloader. In the bootloader there are two words reserved for the size
@@ -317,9 +337,23 @@
         when finding the .text section. We can iterate over the section headers
         comparing the names to the string ".symtab". When this is found, we
         can iterate over the number of entitites, casting each to a \texttt{Elf32\_Sym}.
-        When the symbol matching the term \texttt{\_kernel\_size} is found, we can
+        Here we compare the strings from the associated symbol string table, the
+        same way as described above.
+        When the symbol matching the term \texttt{os\_size} is found, we can
         then find the offset from the start of the file in the \texttt{st\_value} field.
         Here we can write up to four bytes for the size of the kernel.
+
+        One alternative to having a labeled symbol to give the location of \texttt{os\_size},
+        would be to have a hardcoded location in the file, and overwrite the data
+        there with the size of the kernel. The primary advantage of this approach
+        would be the simplicity. It would however be more fragile, and far less explicit
+        for the developer of the assembly file. With the current approach, the 
+        createimage tool can fail is there is no reserved space for \texttt{os\_size},
+        making sure that the tool does not overwrite any instructions in the
+        bootloader. If the createimage tool overwrites some instructions or essential
+        data it would also be very hard to debug, as the bug would only
+        original file after assembly would not contain a bug, it would
+        only become apparent after running the createimage tool.
 
 
         \subsubsection{Combining the ELF files}
@@ -347,12 +381,34 @@
 
 
     \section{Future work}
-    In the future, we would like to expand the bootloader to be able to load
+    This section contains descriptions of possible improvements we have not 
+    accounted for in the design documents, but which we would like to implement
+    if we are able to. They are not absolutely required by the project, but
+    are important quality improvements.
+
+    Firstly, we would like to expand the bootloader to be able to load
     the kernel in protected mode. This would be more flexible, allowing us
     to use a kernel compiled with 32-bit instructions. This would also allow
     us to access more memory, and use more advanced features of the CPU.
+    In order to do this we would have to first disable interrupts, set
+    the correct flag in the cr0 register and fill the global descriptor table,
+    among other actions which may be needed. This step is pending more research
+    from our group.
+    
+
+    We would also like to expand the bootloader so that it kan load a kernel
+    of more than 63 sectors. In order to do this we would have to create a 
+    loop in the bootloader, which calculates the values for the formulas
+    given in \ref{loadingthekernel}. Each iteration of this loop would be
+    able to load 63 sections of 512 bytes each. For each iteration we would
+    have to update the registers for sector, head and cylinder, along with the
+    write location
+    found in figure \ref{int13hregs}.
+    
 
     At some point we may also find that 512 bytes becomes to small for a more
-    complicated bootloader. In this case we would need to split the bootloader
+    complicated bootloader. In this case we would need to split the bootloader,
+    using the first 512 bytes to load a more complicated bootloader stored later in
+    memory.
 \end{document}
 
