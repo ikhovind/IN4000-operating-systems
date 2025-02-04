@@ -126,8 +126,13 @@
         sector by the BIOS. In order to be recognized as a boot sector, the bootloader
         has to end with the magic number 0xAA55. This means that if the bootloader
         contains less that 510 bytes of code, it has to be padded with zeros.
-        The padding is done done in the assembly file itself via: \texttt{.zero 510-(\.\-\_start)}
-        and the magic number is then added by \texttt{.word 0xaa55}.
+        The padding is done in the assembly file itself via: \texttt{.zero 510-(\.\-\_start)}
+        and the magic number is then added by \texttt{.word 0xaa55}. \\
+        It would also be possible to add padding and magic number in createimage.c, 
+        however this would increase complexity and therefore it is important to handle this as early as possible. 
+        This reduces the possibility of errors during creation
+        of the image but it puts the responsibility for fulfilling these standards in 
+        the hands of the person creating the bootblock.
 
         \paragraph{Loading the kernel}\mbox{}
 
@@ -138,8 +143,8 @@
         addressing the disk using BIOS interrupt 0x13, we have to use Cylinder-Head-Sector
         addressing due to backwards compatibility. We therefore have to set registers
         indicating the Cylinder, Head and Sector we want to read from. We therefore
-        have to calculate the equivalent Cylinder, Head and Sector of the address
-        we want to read from. In order to this we can use the following formulas:
+        have to calculate the equivalent Cylinder, Head and Sector of the address (absolute sector number)
+        we want to read from. In order to do this we can use the following formulas:
 
         \[
             cylinder = \frac{address}{SPT * HPC}
@@ -167,18 +172,18 @@
             \noindent\begin{minipage}{\textwidth}
 
         Using the above formulas, we can make the assumption that we are reading the kernel from
-        0x8000, and get the following values:
+        the second sector which has the address 1 (counting starts with 0), and get the following values:
 
             \[
-                cylinder = \frac{0x8000}{63 * 255} \approx 2
+                cylinder = \frac{1}{63 * 255} \approx 0
             \]
 
             \[
-                sector = 1 + 0x8000 \mod 63 = 9
+                sector = 1 + 1 \mod 63 = 2
             \]
 
             \[
-                head = \frac{0x8000}{63} \mod 255 \approx 10
+                head = \frac{1}{63} \mod 255 \approx 0
             \]
             \end{minipage}
         \end{center}
@@ -197,19 +202,19 @@
                          \hline
                          al & Number of sections to read & $\leq 63$ & Depends on kernel size  \\
                          \hline
-                         ch & Lower 8 bits of cylinder number & 0x2 & From above calculation \\
+                         ch & Lower 8 bits of cylinder number & 0 & From above calculation \\
                          \hline
                          cl[7:6] & Upper 2 bits of cylinder number & 0 & From above calculation  \\
                          \hline
-                         cl[5:0] & Sector number & 0x9 & From above calculation \\
+                         cl[5:0] & Sector number & 2 & From above calculation \\
                          \hline
-                         dh & Head number & 0xA & From above calculation \\
+                         dh & Head number & 0 & From above calculation \\
                          \hline
                          dl & Drive number & Does not need to be set & Set by BIOS \\
                          \hline
-                         es & Segment to write to & 0x0800 &  \\
+                         es & Segment to write to & 0x0000 &  \\
                          \hline
-                         bx & Offset to write to & 0x0000 & \\
+                         bx & Offset to write to & 0x8000 & \\
                          \hline
                     \end{tabular}
                 \end{center}
@@ -234,17 +239,19 @@
         been given, we have chosen the somewhat arbitrary size of 4 KiB. This
         gives the stack room to grow, but does not take up too much memory.
         We therefore set the stack pointer
-        to 0x1000. Since the stack is empty, the base pointer can be set to the same value.
+        to 0x1000. Since the stack is empty, the base pointer can be set to the same value. \\
+        Also see Figure 1.
 
         After the stack frame has been set up, the bootloader will set up the remaining
         registers. This includes setting the data segment and code segment registers
         to the beginning of the kernel.
 
+
         \paragraph{Jumping to the kernel}\mbox{}
 
         After the kernel's stack frame has been set up, the bootloader is done and can
         jump to the first instruction of the kernel. This is done by jumping to the
-        absolute address 0x8000. This assumes that the first entry point of the kernel
+        absolute address 0x8000 (called a long jump). This assumes that the first entry point of the kernel
         is the first instruction located in the binary file. This is clearly the case
         for the dummy kernel we have been given. For a more complicated kernel, we would
         have to use the linker to resolve a jump to a labeled entry point.
