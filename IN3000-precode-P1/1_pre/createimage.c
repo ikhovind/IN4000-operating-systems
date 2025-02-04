@@ -17,6 +17,7 @@
 
 int main(int argc, char **argv)
 {
+  // the .text section contains the executable code
   return 0;
 }
 
