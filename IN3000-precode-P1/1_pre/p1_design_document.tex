@@ -141,8 +141,7 @@
         of the image but it puts the responsibility for fulfilling these standards in 
         the hands of the person creating the bootblock.
 
-        \paragraph{Loading the kernel}\mbox{}
-
+        \subsubsection{Loading the kernel}
         As mentioned above, the bootloader is responsible for loading the kernel.
         The first step to do this is to load the kernel into memory from the USB drive.
         This is done by using the BIOS interrupt 0x13. Where the data is read from
@@ -234,8 +233,7 @@
         for more details.
 
 
-        \paragraph{Setting up the stack frame for the kernel}\mbox{}
-
+        \subsubsection{Setting up the stack frame for the kernel}
         After the kernel has been loaded into memroy, the bootloader needs to
         set up the stack frame, before the kernel can start execution.
 
@@ -259,8 +257,7 @@
         to the beginning of the kernel.
 
 
-        \paragraph{Jumping to the kernel}\mbox{}
-
+        \subsubsection{Jumping to the kernel}
         After the kernel's stack frame has been set up, the bootloader is done and can
         jump to the first instruction of the kernel. This is done by jumping to the
         absolute address 0x8000 (called a long jump). This assumes that the first entry point of the kernel
@@ -320,7 +317,7 @@
         will fail and give an error to the user.
         Because the size of the bootloader has been verified, we know that it
         will occupy the first 512 bytes, and that the kernel will be located from
-        byte 513 onwards.
+        byte 512 onwards.
 
         The output file will be named \texttt{image} and it will be located in the
         same repository as \texttt{createimage} was invoked from. This is not
