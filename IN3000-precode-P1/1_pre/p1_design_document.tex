@@ -15,7 +15,6 @@
 \addtolength{\textwidth}{0.8in}
 
 \pagestyle{fancy}
-\fancyhf{} % clear all header and footer fields
 \fancyhead[L]{IN3000/IN4000 - Group 2 - P1} % left header
 \fancyhead[R]{Ingebrigt Hovind \& Alexander Götting} % right header
 \renewcommand{\headrulewidth}{0pt} % remove the horizontal line
@@ -218,9 +217,11 @@
         which will be 0x8000 + kernel size.
 
         Above this we have to choose a reasonably sized stack for the kernel.
-        \todo{Give better reason}
-        For our case 4KiB should be more than enough.
-        We can therefore set the stack pointer
+        We have to hit a balance between having a reasonably sized stack, and
+        not taking up too much memory. For a simple kernel like the one we have
+        been given, we have chosen the somewhat arbitrary size of 4 KiB. This
+        gives the stack room to grow, but does not take up too much memory.
+        We therefore set the stack pointer
         to 0x1000. Since the stack is empty, the base pointer can be set to the same value.
 
         After the stack frame has been set up, the bootloader will set up the remaining
@@ -235,7 +236,6 @@
         is the first instruction located in the binary file. This is clearly the case
         for the dummy kernel we have been given. For a more complicated kernel, we would
         have to use the linker to resolve a jump to a labeled entry point.
-
 
 
         \subsection{createimage tool}
