@@ -279,31 +279,47 @@
         \subsubsection{Processing the ELF files}
         Normally, an ELF file contains information about the contained program
         which is useful when executing the program or linking it with other
-        files, but sine we have no operating system or other program to make
-        sense of this format, we cannot make use of this extra information.
-        When booting we therefore assume that the first bytes read
+        files, but since we have no way of making 
+        sense of this format, we cannot use any of this extra information.
+        When booting, we therefore assume that the first bytes read
         from our kernel and the bootloader will be instructions, and can
-        be executed directly. We therefore have to strip any leading headers
-        from the ELF file, make sure that the first piece of data is an executable
-        instruction. We therefore have to extract the .text section from the
-        ELF files and discard everything else. This is especially important
-        for the bootloader, which is severly restricted in size, while the most
-        important aspect of processing the ELF file for the kernel is that the
-        first address contains an instruction. We will not create a separate
-        way of stripping the kernel, so all the data outside of the executable
-        code will be stripped for both components.
+        be executed directly. We therefore have to strip all excess data 
+        from the ELF file. 
+
+        When doing this we extract the .text section from the
+        ELF files and discard everything else. This is important for both
+        the kernel and the bootloader, as the first bytes of the files have to
+        be instructions. For the bootloader we are also severly restricted in
+        size, so need to take care not to include any excess data.
 
         When reading the ELF files, createimage will find the location of the
-        .text section using the elf.h library. By using the ???? structure you
-        can access the ???? part and ignore all other data.
+        executable code by iterating the section and finding the one marked as
+        executable code. Programatically this can be done through the elh.h
+        library. The ELF file is read into the \texttt{Elf32\_Ehdr} structure,
+        and the offset to the section header table file offset is found in the
+        \texttt{e\_shoff} field. In the same structure we can fine the number of
+        entries in the section header table in the \texttt{e\_shnum} field.
+        We first find the section name string table, through the \texttt{e\_shstrndx}
+        element. After this has been found, we can go back to the start of the
+        section header table. We now iterate over all the elements,
+        casting the each element to a \texttt{Elf32\_Shdr} structure, and
+        comparing its \texttt{sh\_name} field to the string ".text". When we find
+        a match, we can read the \texttt{sh\_offset} and \texttt{sh\_size} fields.
+        This allows us to find the instructions, which are located from
+        \texttt{sh\_offset} to \texttt{sh\_offset + sh\_size}.
 
-        The elf.h library can also be used to find the size of the operating system.
-        In the structure ???? you can find the size of the code in ????. (if this does
-        not work then we can just check the file ourselves after we strip the sections)
+        For the size of the operating system, we can use the \texttt{sh\_size} field
+        found in hte previous step. This will be the size of the kernel.
 
-        In the booloader there are two words reserved for the size of the kernel.
-        Then processing the ELF file, createimage will write the size of the kernel
-        to the reserved area. This area will be found using???
+        After processing the kernel and finding the size, we need to write the size
+        to the bootloader. In the bootloader there are two words reserved for the size
+        of the kernel. In order to locate this area, we can use the same method as
+        when finding the .text section. We can iterate over the section headers
+        comparing the names to the string ".symtab". When this is found, we
+        can iterate over the number of entitites, casting each to a \texttt{Elf32\_Sym}.
+        When the symbol matching the term \texttt{\_kernel\_size} is found, we can
+        then find the offset from the start of the file in the \texttt{st\_value} field.
+        Here we can write up to four bytes for the size of the kernel.
 
 
         \subsubsection{Combining the ELF files}
