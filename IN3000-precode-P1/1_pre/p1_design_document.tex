@@ -190,7 +190,7 @@
 
         \begin{center}
             \noindent\begin{minipage}{\textwidth}
-                The registers that need to be set and their values are therefore:
+                The registers that need to be set when reading the kernel are therefore:
                 \vspace {0.3cm}
 
                 \begin{center}
@@ -256,8 +256,70 @@
         for the dummy kernel we have been given. For a more complicated kernel, we would
         have to use the linker to resolve a jump to a labeled entry point.
 
+        \subsection{createimage}
+        Due to the unique limitations of when booting an operating system, we
+        have to have a dedicated tool to create the image we are booting from.
+        This tool will be responsible for taking the compiled ELF files of the
+        kernel and our bootloader, processing these, combining them to a single
+        file and finally writing this file to a USB drive. This USB drive can
+        then be booted from.
 
-        \subsection{createimage tool}
+        The \texttt{createimage} tool provides the \texttt{--extended} command
+        line option, which outputs extra debugging information during execution.
+
+        \subsubsection{Processing the ELF files}
+        Normally, an ELF file contains information about the contained program
+        which is useful when executing the program or linking it with other
+        files, but sine we have no operating system or other program to make
+        sense of this format, we cannot make use of this extra information.
+        When booting we therefore assume that the first bytes read
+        from our kernel and the bootloader will be instructions, and can
+        be executed directly. We therefore have to strip any leading headers
+        from the ELF file, make sure that the first piece of data is an executable
+        instruction. We therefore have to extract the .text section from the
+        ELF files and discard everything else. This is especially important
+        for the bootloader, which is severly restricted in size, while the most
+        important aspect of processing the ELF file for the kernel is that the
+        first address contains an instruction. We will not create a separate
+        way of stripping the kernel, so all the data outside of the executable
+        code will be stripped for both components.
+
+        When reading the ELF files, createimage will find the location of the
+        .text section using the elf.h library. By using the ???? structure you
+        can access the ???? part and ignore all other data.
+
+        The elf.h library can also be used to find the size of the operating system.
+        In the structure ???? you can find the size of the code in ????. (if this does
+        not work then we can just check the file ourselves after we strip the sections)
+
+        In the booloader there are two words reserved for the size of the kernel.
+        Then processing the ELF file, createimage will write the size of the kernel
+        to the reserved area. This area will be found using???
+
+
+        \subsubsection{Combining the ELF files}
+        Because the stripping has already been performed, combining the two
+        images can be done very easily. The createimage tool simply opens a
+        file and writes the bytes from the two remaining images to this file.
+        The booloader will be written first, and the kernel will be written second.
+
+        The createimage tool verfies that the bootloader consists of exactly
+        512 bytes and has the correct magic number when writing, otherwise it
+        will fail and give an error to the user.
+        Because the size of the bootloader has been verified, we know that it
+        will occupy the first 512 bytes, and that the kernel will be located from
+        byte 513 onwards.
+
+        The output file will be named \texttt{image} and it will be located in the
+        same repository as \texttt{createimage} was invoked from. This is not
+        configurable.
+
+        \subsubsection{Writing to the USB drive}
+        The createimage tool is not responsible for writing to the USB drive,
+        this will instead be handled by the \texttt{dd} linux utility, as seen
+        in the makefile.
+
+
 
     \section{Future work}
     In the future, we would like to expand the bootloader to be able to load
@@ -268,3 +330,4 @@
     At some point we may also find that 512 bytes becomes to small for a more
     complicated bootloader. In this case we would need to split the bootloader
 \end{document}
+
