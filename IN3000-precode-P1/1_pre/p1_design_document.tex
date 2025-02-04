@@ -221,6 +221,11 @@
             \end{minipage}
         \end{center}
 
+        The createimage tool will write the size of the kernel into the bootloader,
+        and the bootloader can then specify the number of sections to read by
+        dividing the number of bytes in the kernel by 512. See \ref{createimage}
+        for more details.
+
 
         \paragraph{Setting up the stack frame for the kernel}\mbox{}
 
@@ -256,7 +261,7 @@
         for the dummy kernel we have been given. For a more complicated kernel, we would
         have to use the linker to resolve a jump to a labeled entry point.
 
-        \subsection{createimage}
+        \subsection{createimage}  \label{createimage}
         Due to the unique limitations of when booting an operating system, we
         have to have a dedicated tool to create the image we are booting from.
         This tool will be responsible for taking the compiled ELF files of the
