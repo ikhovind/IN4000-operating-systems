@@ -348,7 +348,7 @@
         there with the size of the kernel. The primary advantage of this approach
         would be the simplicity. It would however be more fragile, and far less explicit
         for the developer of the assembly file. With the current approach, the 
-        createimage tool can fail is there is no reserved space for \texttt{os\_size},
+        createimage tool can fail if there is no reserved space for \texttt{os\_size},
         making sure that the tool does not overwrite any instructions in the
         bootloader. If the createimage tool overwrites some instructions or essential
         data it would also be very hard to debug, as the bug would only
@@ -382,7 +382,7 @@
 
     \section{Future work}
     This section contains descriptions of possible improvements we have not 
-    accounted for in the design documents, but which we would like to implement
+    accounted for in the design document, but which we would like to implement
     if we are able to. They are not absolutely required by the project, but
     are important quality improvements.
 
