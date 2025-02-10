@@ -50,8 +50,8 @@ over:
 	# set segment registers to point to begin of kernel (0x0800)
 	movw	$0x0800, %bx 	# buffer to allow writing to segment registers
 	movw	%bx, %ds 		# set all segment registers to point to kernel segment
-	movw	%bx, %cs
 	movw	%bx, %es
+	# %cs is set later during the far jump
 
 	#calculate stack segment, should be directly the next segment in memory after the kernel
 	# segments begin at a multiple of 16 bytes, so padding can be realised through 4 logical shifts (integer division by 16)
@@ -61,9 +61,9 @@ over:
 	# (IV.) when calculating the actual address on stack, the segment value will be shifted to the left, therefore adhering to 16 byte boundaries
 	movw	os_size, %bx 	# I.
 	shrw	$4, %bx			
-	addw	$1, %bx			# II.
+	addw	$1, %bx		# II.
 	addw	$0x0800, %bx	# III.
-	movw	%bx, %ss		# (IV.)
+	movw	%bx, %ss	# (IV.)
 
 	# now set up the stack frame for the kernel
 	# the stack should be in the 4KiB directly following the kernel 
@@ -71,20 +71,15 @@ over:
 	movw	$0x1000, %bp	# reserve 4KiB of space in stack segment for use
 	movw	$0x1000, %sp	# bp=sp because stack is currently empty
 
-
+	#debug print works up until here
+	#however the booting procedure never halts
+	#therefore the long jump must be the problem?
 
 	# long jump to start of OS
-	jmp		ptr0x0800:0x0000 # NOTE: this might set %cs itself
-	# NOTE: could it be, that setting the segment registers all the way up there is a huge mistake
-	# because it messes up the rest of the flow?
+	ljmp	$0x0800, $0x0000 # this will set %cs itself
 
-
-
-
-forever:
-	jmp	forever                 # Loop forever
 
 	# pad to one sector and add magic BIOS number to the end
-	.zero 510-(_ start)
+	.zero 510-(.-_start)
 	.word 0xaa55
 
