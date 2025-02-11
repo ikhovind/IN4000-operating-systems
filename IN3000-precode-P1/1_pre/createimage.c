@@ -9,17 +9,76 @@
 #include <getopt.h>
 
 #define IMAGE_FILE "image"
-#define ARGS "[--extended] [--vm] <bootblock> <executable-file> ..."
+#define ARGS "[--extended] [--vm] <bootloader> <executable-file> ..."
 
 #define SECTOR_SIZE 512       /* USB sector size in bytes */
-#define OS_SIZE_LOC 2         /* OS position within bootblock */  
-#define BOOT_MEM_LOC 0x7c00   /* bootblock memory location */
+#define OS_SIZE_LOC 2         /* OS position within bootloader */
+#define BOOT_MEM_LOC 0x7c00   /* bootloader memory location */
 #define OS_MEM_LOC 0x8000     /* kernel memory location */
 
 uint8_t bootloader_buffer[8192];
+uint8_t kernel_buffer[8192];
+uint8_t output_buffer[8192];
 
-int insert_dw_at_label(uint8_t* file, char* label, uint32_t double_word);
+int extended_flag = 0;
+int vm_flag = 0;
 
+/**
+ * Get the offset of a label in an ELF file
+ *
+ * @param file The ELF file
+ * @param label The label to search for
+ * @return The offset of the label, -1 if not found
+ */
+int get_offset_of_label(uint8_t* file, char* label);
+
+/**
+ * Get the offset and size of a section in an ELF file
+ *
+ * @param file The ELF file
+ * @param section_name The name of the section to search for
+ * @param section_size Output parameter for the size of the section
+ * @return The offset of the section, -1 if not found
+ */
+int get_span_of_section_with_name(uint8_t* file, char* section_name, int* section_size);
+
+/**
+ * Insert a span of bytes from one byte array into another
+ *
+ * @param file The array to copy from
+ * @param output The array to copy to
+ * @param offset The offset in the array to start copying from
+ * @param size The number of bytes to copy
+ */
+void insert_span_to_output(uint8_t* file, uint8_t* output, int offset, int size);
+
+/**
+ * Insert a double word into a byte array at a given offset (little endian)
+ *
+ * @param file The array to insert into
+ * @param double_word The double word to insert
+ * @param offset The offset in the array to insert the double word
+ */
+void insert_dw_at_offset(uint8_t* file, uint32_t double_word, int offset);
+
+/**
+ * Write a buffer to a binary file
+ *
+ * @param filename The name of the file to write
+ * @param buffer The buffer to write to the file
+ * @param size The size of the buffer
+ * @return 1 if successful, 0 if an error occurred
+ */
+int write_binary_file(const char* filename, uint8_t* buffer, size_t size);
+
+/**
+ * Read a binary file into a buffer
+ *
+ * @param filename The name of the file to read
+ * @param out_buffer The buffer to read the file into
+ * @param out_size Output parameter for the size of the file
+ * @return 1 if successful, 0 if an error occurred
+ */
 int read_binary_file(const char* filename, uint8_t* out_buffer, size_t* out_size);
 
 int main(int argc, char **argv)
@@ -27,8 +86,10 @@ int main(int argc, char **argv)
     // the .text section contains the executable code
     int long_index = 0;
 
-    int extended_flag = 0;
-    int vm_flag = 0;
+    int bootloader_text_section_size, kernel_text_section_size;
+    size_t bootloader_file_size, kernel_file_size;
+    int rc;
+
 
     struct option cli_options[] = {
         {
@@ -57,31 +118,71 @@ int main(int argc, char **argv)
         }
     };
 
-    // +1 for name of program, + 1 for 
+    // +1 for name of program, + 1 for
     if (argc < extended_flag + vm_flag + 3 ) {
         printf("Too few positional arguments given, usage: %s %s\n", argv[0], ARGS);
         exit(1);
     }
 
-    char* bootblock_name = argv[argc - 2];
+    char* bootloader_name = argv[argc - 2];
     char* kernel_name = argv[argc - 1];
 
     if (extended_flag) {
-        printf("bootblock file is: %s\n", bootblock_name);
+        printf("bootloader file is: %s\n", bootloader_name);
         printf("kernel file is: %s\n", kernel_name);
     }
 
-    size_t bootloader_file_size;
 
-    // make output file executable
-    //umask(0777);
-    int rc = read_binary_file(bootblock_name, bootloader_buffer, &bootloader_file_size);
+    rc = read_binary_file(kernel_name, kernel_buffer, &kernel_file_size);
+    if (rc == 0) {
+        perror("Error occured when reading kernel file\n");
+        exit(1);
+    }
+
+    int kernel_text_section_offset = get_span_of_section_with_name(kernel_buffer, ".text", &kernel_text_section_size);
+
+    if (kernel_text_section_offset == -1) {
+        printf("Could not find kernel text section\n");
+        exit(1);
+    }
+
+    if (extended_flag) {
+        printf("kernel text section size: %d\n", kernel_text_section_size);
+        printf("kernel text section offset: %d\n", kernel_text_section_offset);
+    }
+
+    insert_span_to_output(kernel_buffer, output_buffer + 512, kernel_text_section_offset, kernel_text_section_size);
+
+    rc = read_binary_file(bootloader_name, bootloader_buffer, &bootloader_file_size);
     if (rc == 0) {
         perror("Error occured when reading bootloader file\n");
         exit(1);
     }
 
-    insert_dw_at_label(bootloader_buffer, "os_size", 0);
+    int label_offset = get_offset_of_label(bootloader_buffer, "os_size");
+    if (label_offset == -1) {
+        printf("Could not find label\n");
+        exit(1);
+    }
+
+    insert_dw_at_offset(bootloader_buffer, kernel_text_section_size, label_offset);
+
+    int bootloader_text_section_offset = get_span_of_section_with_name(bootloader_buffer, ".text", &bootloader_text_section_size);
+
+    if (bootloader_text_section_offset == -1) {
+        printf("Could not find bootloader text section\n");
+        exit(1);
+    }
+
+    if (extended_flag) {
+        printf("bootloader text section size: %d\n", bootloader_text_section_size);
+        printf("bootloader text section offset: %d\n", bootloader_text_section_offset);
+    }
+
+    insert_span_to_output(bootloader_buffer, output_buffer, bootloader_text_section_offset, bootloader_text_section_size);
+
+    write_binary_file("image", output_buffer, kernel_text_section_size + bootloader_text_section_size);
+
     return 0;
 }
 
@@ -112,27 +213,15 @@ int read_binary_file(const char* filename, uint8_t* out_buffer, size_t* out_size
     return 1;
 }
 
-
-int insert_dw_at_label(uint8_t* file, char* label, uint32_t double_word) {
-    printf("inserting dw\n");
+int get_offset_of_label(uint8_t* file, char* label) {
     Elf32_Ehdr* elf_header = (Elf32_Ehdr*) file;
-
-    printf("File first byte is: %x\n", file[0]);
-    if (elf_header->e_ident[0] == 0x7f) {
-        printf("magic number matches\n");
-    }
-    else {
-        printf("does not match: %x\n", elf_header->e_ident[0]);
-    }
-
 
     Elf32_Off section_header_offset = elf_header->e_shoff;
     Elf32_Half section_name_string_table_index = elf_header->e_shstrndx;
 
-    printf("section header offset is: %d\n", section_header_offset);
 
     if (section_name_string_table_index == SHN_UNDEF) {
-        printf("section header name is undefined\n");
+        printf("Could not find section name string table\n");
         return 0;
     }
 
@@ -140,52 +229,111 @@ int insert_dw_at_label(uint8_t* file, char* label, uint32_t double_word) {
 
     Elf32_Shdr* section_name_string_table = section_header_start + section_name_string_table_index;
 
-    char* string_table = (char*)(file + section_name_string_table->sh_offset);
+    char* section_string_table = (char*)(file + section_name_string_table->sh_offset);
 
     Elf32_Half num_section_headers = elf_header->e_shnum;
 
-    Elf32_Shdr* symbol_tab_section;
-    Elf32_Shdr* symbol_string_table_section_header;
+    Elf32_Shdr* symbol_table_header;
+    Elf32_Shdr* symbol_string_table_header;
     for (int i = 0; i < num_section_headers; ++i) {
         // shentsize is given in bytes so need to scale it
         Elf32_Shdr* curr_section_header = section_header_start + (i * elf_header->e_shentsize / sizeof(Elf32_Shdr));
-        printf("Section name is: %s\n", string_table + curr_section_header->sh_name);
 
+        // Find this to iterate thorugh the symbols
         if (curr_section_header->sh_type == SHT_SYMTAB) {
-            symbol_tab_section = curr_section_header;
+            symbol_table_header = curr_section_header;
         }
 
-        if (strcmp(string_table + curr_section_header->sh_name, ".strtab") == 0) {
-            symbol_string_table_section_header = curr_section_header;
+        // Find this to get the names of the symbols
+        if (strcmp(section_string_table + curr_section_header->sh_name, ".strtab") == 0) {
+            symbol_string_table_header = curr_section_header;
         }
     }
 
-    // TODO - something wrong here, it it not symbols that are printed
-    char* sym_string_table = (char*)(file + symbol_string_table_section_header->sh_offset);
+    char* symbol_string_table = (char*)(file + symbol_string_table_header->sh_offset);
 
-    Elf32_Sym* symbol = (Elf32_Sym*) (file + symbol_tab_section->sh_offset);
-    int offset = symbol_tab_section->sh_offset;
-    printf("symbol tab offset is: %d\n", offset);
-    for (int i = 0; i < (symbol_tab_section->sh_size / symbol_tab_section->sh_entsize); ++i) {
-        if (strcmp(sym_string_table + symbol->st_name, label) == 0) {
-            printf("Found symbol\n");
-            offset += i * symbol_tab_section->sh_entsize;
-            //symbol->st_value = double_word;
-            break;
+    // Iterate through the symbols to find the one matching the label
+    Elf32_Sym* symbol = (Elf32_Sym*) (file + symbol_table_header->sh_offset);
+    for (int i = 0; i < (symbol_table_header->sh_size / symbol_table_header->sh_entsize); ++i) {
+        if (strcmp(symbol_string_table + symbol->st_name, label) == 0) {
+            Elf32_Shdr* label_section_header = section_header_start + (symbol->st_shndx * elf_header->e_shentsize / sizeof(Elf32_Shdr));
+
+            if (extended_flag) {
+                printf("Found label at offset: %d\n", label_section_header->sh_offset + symbol->st_value);
+            }
+
+            return label_section_header->sh_offset + symbol->st_value;
         }
         symbol++;
     }
-    printf("symbol value is: %d\n", symbol->st_value);
-    printf("symbol size is: %d\n", symbol->st_size);
-    printf("symbol offset is: %d\n", offset);
 
-    // TODO - what is the index here? how can we find the four bytes
-    // which is pointed to by the os_size label? symbol is 
-    // the symbol associated with os_size
-    Elf32_Section os_size_shdex = symbol->st_shndx;
-    printf("os size shdex is: %d\n", os_size_shdex);
-    printf("section header size is: %d\n", section_header_start->sh_entsize);
+    if (extended_flag) {
+        printf("Could not find label %s\n", label);
+    }
+
+    return -1;
+}
 
 
+int get_span_of_section_with_name(uint8_t* file, char* section_name, int* section_size) {
+    Elf32_Ehdr* elf_header = (Elf32_Ehdr*) file;
+
+    Elf32_Off section_header_offset = elf_header->e_shoff;
+    Elf32_Half section_name_string_table_index = elf_header->e_shstrndx;
+
+
+    if (section_name_string_table_index == SHN_UNDEF) {
+        printf("Could not find section name string table\n");
+        return -1;
+    }
+
+    Elf32_Shdr* section_header_start = (Elf32_Shdr*) (file + section_header_offset);
+
+    Elf32_Shdr* section_name_string_table = section_header_start + section_name_string_table_index;
+
+    char* section_string_table = (char*)(file + section_name_string_table->sh_offset);
+
+    Elf32_Half num_section_headers = elf_header->e_shnum;
+    for (int i = 0; i < num_section_headers; ++i) {
+        // shentsize is given in bytes so need to scale it
+        Elf32_Shdr* curr_section_header = section_header_start + (i * elf_header->e_shentsize / sizeof(Elf32_Shdr));
+        if (strcmp(section_string_table + curr_section_header->sh_name, section_name) == 0) {
+            *section_size = curr_section_header->sh_size;
+            return curr_section_header->sh_offset;
+        }
+    }
+    if (extended_flag) {
+        printf("Could not find section %s\n", section_name);
+    }
+    return -1;
+}
+
+int write_binary_file(const char* filename, uint8_t* buffer, size_t size) {
+    FILE *file = fopen(filename, "wb");
+    if (!file) {
+        perror("Failed to open file");
+        return 0;
+    }
+
+    if (fwrite(buffer, sizeof(char), size, file) != size) {
+        perror("Failed to write the complete file");
+        fclose(file);
+        return 0;
+    }
+
+    fclose(file);
     return 1;
+}
+
+void insert_span_to_output(uint8_t* file, uint8_t* output, int offset, int size) {
+    for (int i = 0; i < size; ++i) {
+        output[i] = file[offset + i];
+    }
+}
+
+void insert_dw_at_offset(uint8_t* file, uint32_t double_word, int offset) {
+    file[offset] = double_word & 0xff;
+    file[offset + 1] = (double_word >> 8) & 0xff;
+    file[offset + 2] = (double_word >> 16) & 0xff;
+    file[offset + 3] = (double_word >> 24) & 0xff;
 }
