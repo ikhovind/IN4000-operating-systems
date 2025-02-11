@@ -315,6 +315,10 @@ int write_binary_file(const char* filename, uint8_t* buffer, size_t size) {
         return 0;
     }
 
+    if (size % 512 != 0) {
+        size += 512 - (size % 512);
+    }
+
     if (fwrite(buffer, sizeof(char), size, file) != size) {
         perror("Failed to write the complete file");
         fclose(file);
