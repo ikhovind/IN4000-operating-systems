@@ -96,7 +96,7 @@ int main(int argc, char **argv)
     // the .text section contains the executable code
     int long_index = 0;
 
-    int bootloader_text_section_size, kernel_text_section_size;
+    int bootloader_text_section_size, kernel_text_section_size, kernel_data_section_size;
     size_t bootloader_file_size, kernel_file_size;
     int rc;
 
@@ -151,21 +151,26 @@ int main(int argc, char **argv)
 
     // TODO probably need to copy the .data segment as well :D
     int kernel_text_section_offset = get_span_of_section_with_name(kernel_buffer, ".text", &kernel_text_section_size);
-
     if (kernel_text_section_offset == -1) {
         printf("Could not find kernel text section\n");
         exit(1);
     }
+
+    int kernel_data_section_offset = get_span_of_section_with_name(kernel_buffer, ".data", &kernel_data_section_size);
 
     if (extended_flag) {
         printf("kernel text section size: %d\n", kernel_text_section_size);
         printf("kernel text section offset: 0x%x\n", kernel_text_section_offset);
     }
 
-    pad_buffer(kernel_buffer, &kernel_text_section_size);
     printf("done padding\n");
 
     insert_span_to_output(kernel_buffer, output_buffer + 512, kernel_text_section_offset, kernel_text_section_size);
+    insert_span_to_output(kernel_buffer, output_buffer + 512 + kernel_text_section_size, kernel_data_section_offset, kernel_data_section_size);
+
+    int kernel_binary_size = kernel_text_section_size + kernel_data_section_size;
+
+    pad_buffer(kernel_buffer, &kernel_binary_size);
 
     rc = read_binary_file(bootloader_name, bootloader_buffer, &bootloader_file_size);
     if (rc == 0) {
@@ -179,7 +184,8 @@ int main(int argc, char **argv)
         exit(1);
     }
 
-    insert_dw_at_offset(bootloader_buffer, kernel_text_section_size, label_offset);
+    printf("kernel binary size: 0x%x\n", kernel_binary_size);
+    insert_dw_at_offset(bootloader_buffer, kernel_binary_size / 512, label_offset);
 
     int bootloader_text_section_offset = get_span_of_section_with_name(bootloader_buffer, ".text", &bootloader_text_section_size);
 
@@ -195,7 +201,7 @@ int main(int argc, char **argv)
 
     insert_span_to_output(bootloader_buffer, output_buffer, bootloader_text_section_offset, bootloader_text_section_size);
 
-    write_binary_file("image", output_buffer, kernel_text_section_size + bootloader_text_section_size);
+    write_binary_file("image", output_buffer, kernel_binary_size + bootloader_text_section_size);
 
     return 0;
 }
@@ -312,6 +318,9 @@ int get_span_of_section_with_name(uint8_t* file, char* section_name, int* sectio
         // shentsize is given in bytes so need to scale it
         Elf32_Shdr* curr_section_header = section_header_start + (i * elf_header->e_shentsize / sizeof(Elf32_Shdr));
         if (strcmp(section_string_table + curr_section_header->sh_name, section_name) == 0) {
+            if (extended_flag) {
+                printf("Found section %s at offset: %d\n", section_name, curr_section_header->sh_offset);
+            }
             *section_size = curr_section_header->sh_size;
             return curr_section_header->sh_offset;
         }
