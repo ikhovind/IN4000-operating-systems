@@ -81,6 +81,16 @@ int write_binary_file(const char* filename, uint8_t* buffer, size_t size);
  */
 int read_binary_file(const char* filename, uint8_t* out_buffer, size_t* out_size);
 
+void pad_buffer(uint8_t* buffer, int* size) {
+    if (*size % 512 != 0) {
+        int pad_amount = (512 - (*size % 512));
+        for (int i = *size; i < *size + pad_amount; ++i) {
+            buffer[i] = 0;
+        }
+        *size += pad_amount;
+    }
+}
+
 int main(int argc, char **argv)
 {
     // the .text section contains the executable code
@@ -139,6 +149,7 @@ int main(int argc, char **argv)
         exit(1);
     }
 
+    // TODO probably need to copy the .data segment as well :D
     int kernel_text_section_offset = get_span_of_section_with_name(kernel_buffer, ".text", &kernel_text_section_size);
 
     if (kernel_text_section_offset == -1) {
@@ -148,8 +159,11 @@ int main(int argc, char **argv)
 
     if (extended_flag) {
         printf("kernel text section size: %d\n", kernel_text_section_size);
-        printf("kernel text section offset: %d\n", kernel_text_section_offset);
+        printf("kernel text section offset: 0x%x\n", kernel_text_section_offset);
     }
+
+    pad_buffer(kernel_buffer, &kernel_text_section_size);
+    printf("done padding\n");
 
     insert_span_to_output(kernel_buffer, output_buffer + 512, kernel_text_section_offset, kernel_text_section_size);
 
@@ -176,7 +190,7 @@ int main(int argc, char **argv)
 
     if (extended_flag) {
         printf("bootloader text section size: %d\n", bootloader_text_section_size);
-        printf("bootloader text section offset: %d\n", bootloader_text_section_offset);
+        printf("bootloader text section offset: 0x%x\n", bootloader_text_section_offset);
     }
 
     insert_span_to_output(bootloader_buffer, output_buffer, bootloader_text_section_offset, bootloader_text_section_size);
@@ -316,7 +330,8 @@ int write_binary_file(const char* filename, uint8_t* buffer, size_t size) {
     }
 
     if (size % 512 != 0) {
-        size += 512 - (size % 512);
+        printf("Size of file is not a multiple of 512\n");
+        return 0;
     }
 
     if (fwrite(buffer, sizeof(char), size, file) != size) {
