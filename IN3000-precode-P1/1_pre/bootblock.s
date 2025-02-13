@@ -29,11 +29,6 @@ over:
 	movw	$BOOT_SEGMENT, %bx # FIRST, set data segment to boot segment
 	movw	%bx, %ds
 
-	#movw	$DISPLAY_SEGMENT,%bx	
-	#movw	%bx,%es			
-	#movw	$0x074b,%es:(0x0)	# Write 'K' in the upper left corner
-					#  of the screen
-
 	# set parameters for int 0x13 (read kernel from disk):
 	# we want to write the kernel code (on from sector 2 on usb-stick)
 	# to the absolute address in memory 0x8000 and onwards
@@ -49,13 +44,6 @@ over:
 	movw	$0x8000, %bx	# offset to write to	
 
 	int	$0x13		# interrupt to read from disk and write to 0x08000
-
-	#debug statement to write the first byte at 0x8000 to screen
-	#movw	$DISPLAY_SEGMENT,%bx	
-	#movw	%bx,%es			
-	#movb	$0x07, %bh # sets color to gray
-	#movb	0x0400, %bl # print first byte of loaded OS (at 0x8000)
-	#movw	%bx,%es:(0x2)	
 
 	# calculate stack segment, should be directly the next segment in memory after the kernel
 	# os_size is in sectors (512 bytes (multiple of 16)), 
