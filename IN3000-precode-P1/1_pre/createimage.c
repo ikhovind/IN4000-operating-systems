@@ -18,7 +18,7 @@
 
 uint8_t bootloader_buffer[8192];
 
-int insert_dw_at_label(uint8_t* file, char* label, uint64_t double_word);
+int insert_dw_at_label(uint8_t* file, char* label, uint32_t double_word);
 
 int read_binary_file(const char* filename, uint8_t* out_buffer, size_t* out_size);
 
@@ -81,7 +81,7 @@ int main(int argc, char **argv)
         exit(1);
     }
 
-    insert_dw_at_label(bootloader_buffer, "hala", 0);
+    insert_dw_at_label(bootloader_buffer, "os_size", 0);
     return 0;
 }
 
@@ -113,7 +113,7 @@ int read_binary_file(const char* filename, uint8_t* out_buffer, size_t* out_size
 }
 
 
-int insert_dw_at_label(uint8_t* file, char* label, uint64_t double_word) {
+int insert_dw_at_label(uint8_t* file, char* label, uint32_t double_word) {
     printf("inserting dw\n");
     Elf32_Ehdr* elf_header = (Elf32_Ehdr*) file;
 
@@ -149,24 +149,42 @@ int insert_dw_at_label(uint8_t* file, char* label, uint64_t double_word) {
     for (int i = 0; i < num_section_headers; ++i) {
         // shentsize is given in bytes so need to scale it
         Elf32_Shdr* curr_section_header = section_header_start + (i * elf_header->e_shentsize / sizeof(Elf32_Shdr));
-        printf("name location is: %d\n", curr_section_header->sh_name);
-        printf("string table is: %s\n", string_table + curr_section_header->sh_name);
+        printf("Section name is: %s\n", string_table + curr_section_header->sh_name);
 
         if (curr_section_header->sh_type == SHT_SYMTAB) {
             symbol_tab_section = curr_section_header;
         }
 
-        if (curr_section_header->sh_type == SHT_STRTAB) {
+        if (strcmp(string_table + curr_section_header->sh_name, ".strtab") == 0) {
             symbol_string_table_section_header = curr_section_header;
         }
     }
 
     // TODO - something wrong here, it it not symbols that are printed
     char* sym_string_table = (char*)(file + symbol_string_table_section_header->sh_offset);
-    for (int i = 0; i < symbol_tab_section->sh_size; i += symbol_tab_section->sh_entsize) {
-        Elf32_Sym* symbol = (Elf32_Sym*) (file + symbol_tab_section->sh_offset  + i);
-        printf("symbol name is: %s\n", sym_string_table + symbol->st_name);
+
+    Elf32_Sym* symbol = (Elf32_Sym*) (file + symbol_tab_section->sh_offset);
+    int offset = symbol_tab_section->sh_offset;
+    printf("symbol tab offset is: %d\n", offset);
+    for (int i = 0; i < (symbol_tab_section->sh_size / symbol_tab_section->sh_entsize); ++i) {
+        if (strcmp(sym_string_table + symbol->st_name, label) == 0) {
+            printf("Found symbol\n");
+            offset += i * symbol_tab_section->sh_entsize;
+            //symbol->st_value = double_word;
+            break;
+        }
+        symbol++;
     }
+    printf("symbol value is: %d\n", symbol->st_value);
+    printf("symbol size is: %d\n", symbol->st_size);
+    printf("symbol offset is: %d\n", offset);
+
+    // TODO - what is the index here? how can we find the four bytes
+    // which is pointed to by the os_size label? symbol is 
+    // the symbol associated with os_size
+    Elf32_Section os_size_shdex = symbol->st_shndx;
+    printf("os size shdex is: %d\n", os_size_shdex);
+    printf("section header size is: %d\n", section_header_start->sh_entsize);
 
 
     return 1;
