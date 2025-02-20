@@ -1,0 +1,50 @@
+\documentclass{article}
+
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usepackage{amsmath}
+\usepackage[parfill]{parskip} % New line between paragraphs, no indentation
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{todonotes}
+
+\addtolength{\oddsidemargin}{-.400in}
+\addtolength{\evensidemargin}{-.000in}
+\addtolength{\textwidth}{0.8in}
+
+\pagestyle{fancy}
+\fancyhead[L]{IN3000/IN4000 - Group 2 - P2} % left header
+\fancyhead[R]{Ingebrigt Hovind \& Alexander Götting} % right header
+\renewcommand{\headrulewidth}{0pt} % remove the horizontal line
+
+\AddToHook{cmd/section/before}{\clearpage}
+
+\newcommand\topwg[2]{%
+  \makebox[3ex][l]{\makebox[2ex][r]{\tiny{#1}}}\belowbaseline[-.3\ht\strutbox]{#2}
+}
+
+\title{IN4000/IN3000 - Spring 2025 \\
+\large Group 2 \\
+\vspace{0.5cm}
+\large P2 Design Document
+}
+\author{Ingebrigt Hovind (ikhovind) \& Alexander Götting (alexagot)}
+\date{\today}
+
+\begin{document}
+    \begin{titlepage}
+        \maketitle
+    \end{titlepage}
+
+    \section{Theory questions}
+
+
+    \section{Introduction}
+    \section{High level design}
+
+    \section{Low level design}
+
+    \section{Future work}
+\end{document}
+
