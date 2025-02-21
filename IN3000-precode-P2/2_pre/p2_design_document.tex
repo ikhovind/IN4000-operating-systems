@@ -9,6 +9,7 @@
 \usepackage{hyperref}
 \usepackage{todonotes}
 \usepackage{graphicx}
+\usepackage[normalem]{ulem}
 
 \graphicspath{ {./DesignResources/} }
 
@@ -40,9 +41,6 @@
         \maketitle
     \end{titlepage}
 
-    \section{Theory questions}
-
-
     \section{Introduction}
     \section{High level design}
 
@@ -71,14 +69,107 @@
     Or maybe if we can store the stack pointer in the PCB or something like that when
     yielding, and can then just jump back to the original stack when running again?
 
+    In the book Modern Operating systems it says:
+
+    \begin{quote}
+        All interrupts start by saving the registers, often in the process table entry for
+        the current process. Then the information pushed onto the stack by the interrupt is
+        removed and the stack pointer is set to point to a \textbf{temporary stack} used by
+        the process handler.
+    \end{quote}
+
+    Maybe the temporary stack as talked about above is the second stack we need to use
+    with our processes?
+
+    \begin{quote}
+        Different threads in a process are not as independent as different processes. All
+        threads have exactly the same address space, which means that they also share the
+        same global variables. Since every thread can access every memory address within
+        the process’ address space, one thread can read, write, or even wipe out another
+        thread’s stack
+    \end{quote}
+
+    page 105:
+    \begin{quote}
+        It is important to realize that each thread has its own stack, as illustrated in
+        Fig. 2-13. Each thread’s stack contains one frame for each procedure called but
+        not yet returned from. This frame contains the procedure’s local variables and the
+        return address to use when the procedure call has finished. For example, if proce-
+        dure X calls procedure Y and Y calls procedure Z, then while Z is executing, the
+        frames for X, Y, and Z will all be on the stack. Each thread will generally call dif-
+        ferent procedures and thus have a different execution history. This is why each
+        thread needs its own stack.
+    \end{quote}
+
+    page 111:
+    \begin{quote}
+        Instead, the kernel has a thread table that keeps track
+        of all the threads in the system. When a thread wants to create a new thread or
+        destroy an existing thread, it makes a kernel call, which then does the creation or
+        destruction by updating the kernel thread table.
+    \end{quote}
+
+    page 118:
+    \begin{quote}
+        One last problem introduced by threads is stack management. In many sys-
+        tems, when a process’ stack overflows, the kernel just provides that process with
+        more stack automatically. When a process has multiple threads, it must also have
+        multiple stacks. If the kernel is not aware of all these stacks, it cannot grow them
+        automatically upon stack fault. In fact, it may not even realize that a memory fault
+        is related to the growth of some thread’s stack.
+    \end{quote}
+
 
     \subsubsection{The process control block}
     "\texttt{What should be in the PCB?}"
+
+    You need to understand the PCB (Process Control Block) and figure out what you need
+    to store in it. The PCB provided only has fields for the previous and next process,
+    the rest is up to you. Since processes and threads share the same address space in
+    this project, the PCB can be rather simple.
+
+    From the modern operating systems book:
+
+    \begin{quote}
+        This entry contains important
+        information about the process’ state, including its program counter, stack pointer,
+        memory allocation, the status of its open files, its accounting and scheduling infor-
+        mation, and everything else about the process that must be saved when the process
+        is switched from running to ready or blocked state so that it can be restarted later
+        as if it had never been stopped.
+    \end{quote}
+
+    This is also stolen from the OS book and should be removed, I have
+    striken through the things I think we do not need:
+    \begin{center}
+    \begin{tabular}{ |c|c|c| }
+    \hline
+    Process management & Memory management & \sout{File management} \\
+    \hline
+    Registers & Pointer to text segment info & \sout{Root directory} \\
+    Program counter & Pointer to data segment info & \sout{Working directory} \\
+    \sout{Program status word} & Pointer to stack segment info & \sout{File descriptors} \\
+    Stack pointer & & \sout{User ID} \\
+    Process state & & \sout{Group ID} \\
+    \sout{Priority} & & \\
+    \sout{Scheduling parameters} & & \\
+    Process ID & & \\
+    Parent process & & \\
+    \sout{Process group} & & \\
+    \sout{Signals} & & \\
+    \sout{Time when process started} & & \\
+    \sout{CPU time used} & & \\
+    \sout{Children’s CPU time} & & \\
+    \sout{Time of next alarm} & & \\
+     \hline
+    \end{tabular}
+    \end{center}
+
     \subsubsection{\texttt{\_start()} function}
     \subsection{Non-preemptive scheduler}
     \subsection{System call mechanism}
     "Since the kernel in this project runs in only the kernel mode, the system call mechanism
-    can be a simple jump table. But the basic single-entry system call framework should be 
+    can be a simple jump table. But the basic single-entry system call framework should be
     in place."
     \subsubsection{Stack frame}
     \subsubsection{Calling sequence}
@@ -86,11 +177,13 @@
     They are only meant to be used by threads? Why is that? Probably just simpler but
     smart to discuss anyways.
 
+    Read about critical regions at page 121 in modern operating systems.
+
     \subsubsection{\texttt{lock\_aquire()}}
-    How do threads wait when trying to aquire a locked lock? 
-    
-    We probably need to implement queues for the following states? 
-    (A queue for "blocked" threads, does that make sense? I think it does, at least if 
+    How do threads wait when trying to aquire a locked lock?
+
+    We probably need to implement queues for the following states?
+    (A queue for "blocked" threads, does that make sense? I think it does, at least if
     we have 1 per lock)
 
     \begin{figure}[ht]
