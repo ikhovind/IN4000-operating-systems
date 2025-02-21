@@ -10,6 +10,7 @@
 \usepackage{todonotes}
 \usepackage{graphicx}
 \usepackage[normalem]{ulem}
+\usepackage{listings}
 
 \graphicspath{ {./DesignResources/} }
 
@@ -167,19 +168,95 @@
 
     \subsubsection{\texttt{\_start()} function}
     \subsection{Non-preemptive scheduler}
+    We have to implement a simple non-premptive scheduler. Because it is non-premptive, this
+    scheduler relies on the processes or threads themselves calling \texttt{yield()} or
+    \texttt{exit()}.
+
+    \begin{quote}
+        Implement a simple, non-preemptive scheduler such that every time a process or thread calls
+        yield() or exit(), the scheduler picks the next thread and schedules it. As discussed in the
+        class, threads need to explicitly call yield() or exit(), in order to invoke the scheduler,
+        otherwise a thread can run forever.
+    \end{quote}
+    \subsubsection{Queues}
+    When a process or thread invokes \texttt{yield()} or \texttt{exit()}, the scheduler needs
+    to know which thread or process should execute next. A process/thread can be in one of
+    three states \textit{running}, \textit{ready} or \textit{blocked}. Because we are simulating
+    a single-core CPU, only one process can be running at a time. With our relatively simple scenario
+    we are not waiting on I/O to return or anything similar, so the only way for a process to be blocked
+    is by waiting to aquire a lock. This means that the only queues we need are a ready queue and a
+    queue for each lock. The ready queue has already been defined for us with the variable
+    \texttt{pcb\_t *current\_running;} variable from \texttt{kernel.c}. When implementing the locking
+    mechanism, we need to populate the \texttt{lock\_t} struct from \texttt{lock.h}. This struct
+    needs to contain the definition of the lock, but also a pointer to the head of the queue waiting
+    to aquire this given lock. If no-one is waiting to aquire the lock it will be a null pointer.
+    When wanting to aquire a lock a thread can pass a pointer to the lock to the \texttt{lock\_acquire()}
+    function. Within this function the thread will check if the lock is available, if it is it will
+    aquire the lock and continue execution. If not, the executing thread will place itself in the queue
+    waiting for the lock and yield the processor. See \ref{locksimpl} for a detailed overview of how
+    exactly the synchronization primitives of the locks will be implemented.
+
+    The ready queue will be implemented as a doubly-linked list, with the first node being the
+    currently running process. This can be seen in the definition of \texttt{pcb\_t} and the
+    \texttt{currently\_running} variable from \texttt{kernel.h}
+
+    \begin{figure}[ht]
+    \begin{lstlisting}[language=C]
+        /* The process control block is used for storing various information
+         * about a thread or process
+         */
+        typedef struct pcb_t {
+                struct pcb_t *next,  /* Used when job is in the ready queue */
+                 *previous;
+        } pcb_t;
+
+        /* Variables
+         * The currently running process, and also a pointer to the ready queue
+         */
+        extern pcb_t *current_running;
+    \end{lstlisting}
+    \caption{Overview of the \texttt{pcb\_t} struct and the \texttt{current\_running} variable from \texttt{kernel.h}}
+    \end{figure}
+
+    The blocked queue for each lock will however be implemented as a normal array,
+    where each element is a pointer to a process control block. This can be seen
+    in the \texttt{block()} function from \texttt{scheduler.c}, which we will need to
+    implement. This function will add the currently running thread to the array passed
+    as a parameter. This array is the queue of threads waiting for a given resource. For
+    our implementation the only resources which will block in this way will be the locks
+    used for synchronization.
+
+
+    \begin{figure}[ht]
+    \begin{lstlisting}[language=C]
+    /* 'q' is a pointer to the waiting list where current_running should be
+     * inserted
+     */
+    void block(pcb_t **q) {
+       // To be implemented by us in P2b
+    }
+    \end{lstlisting}
+    \caption{The unimplemented \texttt{block} function from \texttt{scheduler.c}}
+    \end{figure}
+
+
+
     \subsection{System call mechanism}
     "Since the kernel in this project runs in only the kernel mode, the system call mechanism
     can be a simple jump table. But the basic single-entry system call framework should be
     in place."
+
     \subsubsection{Stack frame}
+
     \subsubsection{Calling sequence}
-    \subsection{Synchronization Primitives}
+
+    \subsection{Synchronization Primitives} \label{locksimpl}
     They are only meant to be used by threads? Why is that? Probably just simpler but
     smart to discuss anyways.
 
     Read about critical regions at page 121 in modern operating systems.
 
-    \subsubsection{\texttt{lock\_aquire()}}
+    \subsubsection{\texttt{lock\_aquire()}} \todo{Write about this next, see slides and book}
     How do threads wait when trying to aquire a locked lock?
 
     We probably need to implement queues for the following states?
