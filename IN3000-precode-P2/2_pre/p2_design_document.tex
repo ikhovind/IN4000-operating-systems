@@ -8,6 +8,9 @@
 \usepackage{float}
 \usepackage{hyperref}
 \usepackage{todonotes}
+\usepackage{graphicx}
+
+\graphicspath{ {./DesignResources/} }
 
 \addtolength{\oddsidemargin}{-.400in}
 \addtolength{\evensidemargin}{-.000in}
@@ -44,6 +47,59 @@
     \section{High level design}
 
     \section{Low level design}
+    \subsection{Initializing processes and threads}
+    \subsubsection{Stack layout}
+    Remember: 1 stack for threads, 2 for processes
+
+    Why is this? I think it is related to one or more of the following points:
+
+    All the threads are kernel threads, so their associated "process"
+    will be the process running the kernel. Maybe each process has a
+    separate stack to start its threads in?
+    If this is the case, then the number of stacks makes sense as there is a
+    "hierarchy" between the process and the thread. The process can read the
+    stack frame of the associated thread, but the thread cannot read "up" into
+    the stack frame of the associated process?
+
+    It also must somehow be related to the threads sharing an address space. Maybe
+    by "1 stack for threads" they mean that there is only one stack in total?? shared
+    by all the threads?? This would make sense with the number of processes as well as
+    we have \texttt{process1.c} and \texttt{process2.c}?? However how would this work
+    when a thread yields? If another thread takes over its stack, would that not be
+    problematic if the original thread starts running again at some point? Or can
+    we somehow guarantee that the threads completely clean up their stack before yielding?
+    Or maybe if we can store the stack pointer in the PCB or something like that when
+    yielding, and can then just jump back to the original stack when running again?
+
+
+    \subsubsection{The process control block}
+    "\texttt{What should be in the PCB?}"
+    \subsubsection{\texttt{\_start()} function}
+    \subsection{Non-preemptive scheduler}
+    \subsection{System call mechanism}
+    "Since the kernel in this project runs in only the kernel mode, the system call mechanism
+    can be a simple jump table. But the basic single-entry system call framework should be 
+    in place."
+    \subsubsection{Stack frame}
+    \subsubsection{Calling sequence}
+    \subsection{Synchronization Primitives}
+    They are only meant to be used by threads? Why is that? Probably just simpler but
+    smart to discuss anyways.
+
+    \subsubsection{\texttt{lock\_aquire()}}
+    How do threads wait when trying to aquire a locked lock? 
+    
+    We probably need to implement queues for the following states? 
+    (A queue for "blocked" threads, does that make sense? I think it does, at least if 
+    we have 1 per lock)
+
+    \begin{figure}[ht]
+    \caption{This was stolen from "Modern Operating Systems" book, so need to cite or create ourselves}
+    \centering
+    \includegraphics[width=0.5\textwidth]{states}
+    \end{figure}
+    \subsubsection{\texttt{lock\_release()}}
+    \subsection{Measuring running time}
 
     \section{Future work}
 \end{document}
