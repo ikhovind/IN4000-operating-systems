@@ -304,18 +304,11 @@
 
     Read about critical regions at page 121 in modern operating systems.
 
-    TODO - maybe define what a critical region is? If we have time.
-
-    When entering a critical region, we need to aquire a lock. This is done by calling
-    \texttt{lock\_aquire()} and passing a pointer to the lock we want to aquire. Normally
-    we would have to disable interrupts, but since our project is non-premptive we do not
-    need to do this. Since we are building a non-preemptive kernel, the only way for a thread
-    to be interrupted in a critical section is by calling \texttt{yield()} or \texttt{exit()}.
-    Therefore, if the lock is free then all we need to do is mark it as busy, and continue
-    execution, being careful as to not call \texttt{yield()} or \texttt{exit()} before
-    releasing the lock. If the lock is busy, the \texttt{lock\_aquire()} function will place
-    the currently running thread in the queue of threads waiting for the lock and yield the
-    processor.
+    \subsubsection{\texttt{lock\_init(lock\_t *l)}}
+    When initializing a lock we not only need to create the locking variable 
+    but we also need to set up a seperate blocked queue for every specific lock. \\
+    This is to ensure that during lock\_release the lock can be passed on 
+    to the next waiting process. In the beginning the queue will be empty.
 
     \subsubsection{\texttt{lock\_aquire()}} \todo{Write about this next, see slides and book}
     How do threads wait when trying to aquire a locked lock?
