@@ -2,8 +2,12 @@
 
 \usepackage{fancyhdr}
 \usepackage{tikz}
+\usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,}
+\tikzset{elliptic state/.style={draw,ellipse}}
+
 \usepackage{amsmath}
 \usepackage[parfill]{parskip} % New line between paragraphs, no indentation
+\usepackage[format=hang, justification=centering]{caption}% or e.g. [format=hang]
 \usepackage{geometry}
 \usepackage{float}
 \usepackage{hyperref}
@@ -144,40 +148,82 @@
     striken through the things I think we do not need:
     \begin{center}
     \begin{tabular}{ |c|c|c| }
-    \hline
-    Process management & Memory management & \sout{File management} \\
-    \hline
-    Registers & Pointer to text segment info & \sout{Root directory} \\
-    Program counter & Pointer to data segment info & \sout{Working directory} \\
-    \sout{Program status word} & Pointer to stack segment info & \sout{File descriptors} \\
-    Stack pointer & & \sout{User ID} \\
-    Process state & & \sout{Group ID} \\
-    \sout{Priority} & & \\
-    \sout{Scheduling parameters} & & \\
-    Process ID & & \\
-    Parent process & & \\
-    \sout{Process group} & & \\
-    \sout{Signals} & & \\
-    \sout{Time when process started} & & \\
-    \sout{CPU time used} & & \\
-    \sout{Children’s CPU time} & & \\
-    \sout{Time of next alarm} & & \\
+        \hline
+        Process management & Memory management & \sout{File management} \\
+        \hline
+        Registers & Pointer to text segment info & \sout{Root directory} \\
+        Program counter & Pointer to data segment info & \sout{Working directory} \\
+        \sout{Program status word} & Pointer to stack segment info & \sout{File descriptors} \\
+        Stack pointer & & \sout{User ID} \\
+        Process state & & \sout{Group ID} \\
+        \sout{Priority} & & \\
+        \sout{Scheduling parameters} & & \\
+        Process ID & & \\
+        Parent process & & \\
+        \sout{Process group} & & \\
+        \sout{Signals} & & \\
+        \sout{Time when process started} & & \\
+        \sout{CPU time used} & & \\
+        \sout{Children’s CPU time} & & \\
+        \sout{Time of next alarm} & & \\
+     \hline
+    \end{tabular}
+    \end{center}
+
+    \subsubsection{The thread control block}
+
+    \begin{center}
+    \begin{tabular}{ |c|c|c| }
+        \hline
+        Shared information & Priveate state \\
+        \hline
+        Processor info & State (ready, running or blocked) \\
+        Memory segments & Registers \\
+        & Program counter \\
+        & Execution stack \\
      \hline
     \end{tabular}
     \end{center}
 
     \subsubsection{\texttt{\_start()} function}
     \subsection{Non-preemptive scheduler}
-    We have to implement a simple non-premptive scheduler. Because it is non-premptive, this
-    scheduler relies on the processes or threads themselves calling \texttt{yield()} or
-    \texttt{exit()}.
+    A thread can be in one of three states: \textit{running}, \textit{ready} or \textit{blocked}.
+    Our simple kernel is non-preemptive and has only one core, so only one thread can be running
+    at a time. When a thread is running, it can either yield, exit or be blocked by trying to
+    aquire a lock. Below you can see a state digram describing the different states a thread can
+    be in, and how it transitions between them.
+    The transitions in the state diagram below are handled by the non-preemptive scheduler which
+    we have to implement as part of this project. This scheduler is responsible for handling the
+    switching of threads and processes, as well as for for managing the ready and blocked queues.
 
-    \begin{quote}
-        Implement a simple, non-preemptive scheduler such that every time a process or thread calls
-        yield() or exit(), the scheduler picks the next thread and schedules it. As discussed in the
-        class, threads need to explicitly call yield() or exit(), in order to invoke the scheduler,
-        otherwise a thread can run forever.
-    \end{quote}
+    \begin{figure}[ht] % ’ht’ tells LaTeX to place the figure ’here’ or at the top of the page
+    \centering % centers the figure
+        \begin{tikzpicture}[node distance=1cm and 1.5cm]
+            \node[elliptic state] (Running) {Running};
+            \node[elliptic state, below left = of Running] (Blocked) {Blocked};
+            \node[elliptic state, below right = of Running] (Ready) {Ready};
+            \draw[->]
+                (Running) edge[bend right=15] node[above, pos=0.6, xshift=-0.9cm] {Wait on lock} (Blocked)
+                (Running) edge[below, bend left, left=0.3, right = .5] node{Yield processor} (Ready)
+                (Ready) edge[below, bend left, right=0.3, left = .5] node{Schedule thread} (Running)
+                (Blocked) edge[below, bend right=15] node{Aquire lock} (Ready);
+        \end{tikzpicture}
+    \caption{A state diagram describing the different states a thread can be in\\ and how it transitions between them}
+    \label{threadstates}
+    \end{figure}
+
+
+    Because the scheduler we have to implement is non-premptive, it
+    relies on the threads themselves giving up the processor. This can be done by calling
+    \texttt{yield()}, \texttt{exit()} or by being blocked when trying to aquire a lock. The
+    only interrupts we have to handle are the ones that are generated by the threads themselves.
+    This section will describe how the \texttt{yield()} and \texttt{exit()} functions work, see
+    \ref{locksimpl} for details on how the locking mechanism is implemented, and how the blocking
+    of a thread is handled.
+
+    \subsubsection{The \texttt{yield()} function}
+    \subsubsection{The \texttt{exit()} function}
+
     \subsubsection{Queues}
     When a process or thread invokes \texttt{yield()} or \texttt{exit()}, the scheduler needs
     to know which thread or process should execute next. A process/thread can be in one of
@@ -196,6 +242,7 @@
     waiting for the lock and yield the processor. See \ref{locksimpl} for a detailed overview of how
     exactly the synchronization primitives of the locks will be implemented.
 
+    \paragraph{Ready queue}\mbox{}\\
     The ready queue will be implemented as a doubly-linked list, with the first node being the
     currently running process. This can be seen in the definition of \texttt{pcb\_t} and the
     \texttt{currently\_running} variable from \texttt{kernel.h}
@@ -218,6 +265,7 @@
     \caption{Overview of the \texttt{pcb\_t} struct and the \texttt{current\_running} variable from \texttt{kernel.h}}
     \end{figure}
 
+    \paragraph{Blocked queues}\mbox{}\\ \label{blockedqueues}
     The blocked queue for each lock will however be implemented as a normal array,
     where each element is a pointer to a process control block. This can be seen
     in the \texttt{block()} function from \texttt{scheduler.c}, which we will need to
@@ -256,19 +304,53 @@
 
     Read about critical regions at page 121 in modern operating systems.
 
+    TODO - maybe define what a critical region is? If we have time.
+
+    When entering a critical region, we need to aquire a lock. This is done by calling
+    \texttt{lock\_aquire()} and passing a pointer to the lock we want to aquire. Normally
+    we would have to disable interrupts, but since our project is non-premptive we do not
+    need to do this. Since we are building a non-preemptive kernel, the only way for a thread
+    to be interrupted in a critical section is by calling \texttt{yield()} or \texttt{exit()}.
+    Therefore, if the lock is free then all we need to do is mark it as busy, and continue
+    execution, being careful as to not call \texttt{yield()} or \texttt{exit()} before
+    releasing the lock. If the lock is busy, the \texttt{lock\_aquire()} function will place
+    the currently running thread in the queue of threads waiting for the lock and yield the
+    processor.
+
     \subsubsection{\texttt{lock\_aquire()}} \todo{Write about this next, see slides and book}
     How do threads wait when trying to aquire a locked lock?
 
-    We probably need to implement queues for the following states?
-    (A queue for "blocked" threads, does that make sense? I think it does, at least if
-    we have 1 per lock)
+    When a thread enters a critical region, it must first aquire a lock. This is done by calling
+    the \texttt{lock\_aquire()} function, with a pointer to the lock as a parameter. This function
+    will either aquire the lock and return, or place the currently running thread in the waiting
+    queue for that lock and yield the processor.
 
-    \begin{figure}[ht]
-    \caption{This was stolen from "Modern Operating Systems" book, so need to cite or create ourselves}
-    \centering
-    \includegraphics[width=0.5\textwidth]{states}
-    \end{figure}
-    \subsubsection{\texttt{lock\_release()}}
+    \paragraph{If the lock is free}\mbox{}\\
+    Because our kernel is non-preemptive, we do not need to disable interrupts when entering a
+    critical region. The \texttt{lock\_aquire()} function is therefore relatively simple. It
+    will check if the lock is free, and if it is, it will mark the lock as busy and return.
+    The thread itself has to be careful to not call \texttt{yield()} or \texttt{exit()} before
+    feeing the lock. Otherwise the thread may starve other threads waiting for the lock.
+
+    \paragraph{If the lock is busy}\mbox{}\\
+    If the lock is busy, the \texttt{lock\_aquire()} function will block the currently running
+    while it is waiting for the lock to be freed. This is done by calling \texttt{block()} from
+    \texttt{scheduler.c}. This function will place the currently running thread in the queue
+    for the lock given as a parameter. See \ref{blockedqueues} for details on how the blocked
+    queue is implemented.
+    The thread will be removed from the ready queue, and
+    execution will be handed over to the next thread in the ready queue. This is done by calling
+    \texttt{scheduler()} from \texttt{scheduler.c}. After this has been done, the thread will
+    block and wait for the lock to be freed. See \ref{lockrelease} for details on how the lock
+    is released and handed to a waiting thread.
+
+    \subsubsection{\texttt{lock\_release()}} \label{lockrelease}
+    How does the scheduler handle it if the blocked thread will be in the back if the ready queue?
+    It cannot get the lock until it actually starts running. Should we therefore just *free* the lock
+    and queue the process? But what happens if one of the threads in the front of the ready queue then
+    aquires the lock? This would be fine if we can assure that the thread in the back will be blocked
+    if it is scheduled.
+
     \subsection{Measuring running time}
 
     \section{Future work}
