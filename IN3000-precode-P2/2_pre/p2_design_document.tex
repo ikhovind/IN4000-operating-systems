@@ -48,6 +48,41 @@
 
     \section{Introduction}
     \section{High level design}
+    \subsection{Initialization}
+    Man, honestly idk 
+
+    \subsection{Scheduler}
+    The implemented scheduler will be non-preemptive. 
+    This means threads and processes decide on their own when to free resources, so no external signals for context switches are needed. \\
+    A thread or process calls yield() to temporarily give up the CPU and exit() to be absolutely removed from the CPU queue.
+
+    Calling yield implies that the process should continue to run at a later time. \\
+    To be able to seamlessly do that, the whole context in which the process operated has to be preserved.\\
+    This is done in a structure called process control block. The queues consist of theses PCBs.
+
+    There are several queues. \\
+    The main one is the ready queue. Here are the threads or processes that wish to use the CPU resources now.
+    There also is a blocked queue for each lock where threads lie that are waiting to access the resource. \\
+    When the resource is freed it is immediately passed to the next process in queue for that lock to avoid starvation and hogging by only on thread.
+    Then the process is moved to the ready queue again.
+
+    \subsection{Single-entry system call mechanism}
+
+    \subsection{Locks}
+    Locks consist of a status (locked/unlocked), a resource and blocked queue that is specific to the lock.
+    
+    A thread ends up in a blocked queue when it tries to access a locked resource. \\
+    If the resource is indeed locked, the thread is paused, queued and yields the processor to other threads. \\
+    First, it is queued in the blocked queue and only after the lock has been freed and ownership has been transferred to this thread
+    it is put back in the ready queue and can gain CPU time. 
+
+    \subsection{Efficiency measurement}
+    To evaluate the time a context switch takes the time needs to be measurement immediately after yield/exit have been called
+    and once again before the jump to the new process. 
+
+    The time should be measured in clock cycles to get a more consistent value across different architectures.
+    It is always simple to recalculate it into seconds given the cores frequency.
+
 
     \section{Low level design}
     \subsection{Initializing processes and threads}
