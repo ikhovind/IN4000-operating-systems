@@ -221,8 +221,21 @@
     \ref{locksimpl} for details on how the locking mechanism is implemented, and how the blocking
     of a thread is handled.
 
-    \subsubsection{The \texttt{yield()} function}
-    \subsubsection{The \texttt{exit()} function}
+    \subsubsection{The \texttt{yield()} scheduler function}
+    When a thread wants to give up the processor, but is not completely done executing, it can
+    call the \texttt{yield()} function from \texttt{scheduler.c}. Here, the scheduler has
+    to place the currently running process/thread in the back of the ready queue, and hand over
+    the processor to the next waiting thread. See \ref{yieldsyscall} for details on how the
+    \texttt{yield()} system call is implemented.
+
+    TODO - How is this connected to the system call? Does it invoke it directly, is it the same?
+    If it is not the same, what does the scheduler do? Does the scheduler invoke the system call?
+    Why do the threads import the sceduler, but the processes import the syslib? Do they invoke
+    different yields()
+
+    \subsubsection{The \texttt{exit()} scheduler function}
+    TODO FILL ME OUT. See \ref{exitsyscall} for details on how the
+    \texttt{exit()} system call is implemented.
 
     \subsubsection{Queues}
     When a process or thread invokes \texttt{yield()} or \texttt{exit()}, the scheduler needs
@@ -294,6 +307,42 @@
     can be a simple jump table. But the basic single-entry system call framework should be
     in place."
 
+    \subsubsection{System call API} \label{syscallapi}
+    For our system call API we have to implement two functions, \texttt{yield()} and \texttt{exit()}.
+
+    \paragraph{The \texttt{yield()} system call}\mbox{}\\ \label{yieldsyscall}
+    When a thread wants to give up the processor, but is not completely done executing, it can
+    call the \texttt{yield()} function from \texttt{scheduler.c}. This function will place the
+    currently running thread in the back of the ready queue, and hand over execution to the next
+    waiting thread. It will then perfrom a system call to the kernel, which is done by invoking
+    \texttt{yield()} from \texttt{syslib.c}. This invokes the SYSCALL macro, which will push
+    the passed argument (in this case, \texttt{SYSCALL\_YIELD = 0}) onto the stack, and jump
+    to the function located pointed to by the pointer located at address \texttt{0xf00}.
+    In the \texttt{\_start} function from \texttt{kernel.c} this is set to \texttt{kernel\_entry}.
+    \texttt{kernel\_entry} is defined in \texttt{entry.S}.
+
+    Since system calls are a way to transition from user mode to kernel mode, they are a
+    possible attack vector for programs looking for elevated privileges. It is therefore
+    important to keep the transisition secure. One of the most important ways to do this
+    is to keep it as simple as possible. This way it is easier to verify that the transition
+    to kernel mode only happens in a secure manner. One of the ways this manifests is that
+    the system call API only has a single entry point to the kernel. In our task everything
+    runs in kernel mode, but we still want to emulate this single-entry system call framework
+    as specified in the project description. Because everything runs in kernel mode, we do not
+    have to check whether or not the process/thread is authorized to make the system call, and
+    we can implement the system call mechanism as a simple jump table. This will jump to different
+    functions depending on the argument passed to the system call via the stack. For the \texttt{yield()}
+    system call, the argument is \texttt{0}, for the \texttt{exit()} system call the argument is \texttt{1}.
+
+
+
+    In order to restore the execution of a waiting thread, the kernel has to store the state of
+    a thread when it yields. 
+    In order to later be able to restore the 
+
+    \subsubsection{The \texttt{exit()} system call} \label{exitsyscall}
+
+
     \subsubsection{Stack frame}
 
     \subsubsection{Calling sequence}
@@ -319,6 +368,8 @@
     queue for that lock and yield the processor.
 
     \paragraph{If the lock is free}\mbox{}\\
+    TODO - it can call yield while holding the lock. th2.c does this
+
     Because our kernel is non-preemptive, we do not need to disable interrupts when entering a
     critical region. The \texttt{lock\_aquire()} function is therefore relatively simple. It
     will check if the lock is free, and if it is, it will mark the lock as busy and return.
