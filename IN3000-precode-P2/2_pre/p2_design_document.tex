@@ -280,11 +280,16 @@
     in the PCB is set to \texttt{STATUS\_EXITED}.
 
     \subsubsection{The \texttt{block()} scheduler function} \label{blockscheduler}
-    TODO - Write some details about how the block function works.
+    When a thread tries to aquire a busy lock, the \texttt{block()} function is called
+    from the \texttt{lock\_aquire()} function. When a thread is blocked, the scheduler
+    will halt the execution of the thread in the same way as when \texttt{yield()} is
+    called, but instead of placing the thread in the back of the ready queue, the thread
+    is placed in the blocked queue for the given lock. See \ref{blockedqueues} for details
+    on how the blocked queue is implemented. In order to know which queue to place the lock
+    in, a pointer to the queue is pased as a parameter to the \texttt{block()} function.
+    After a thread has been blocked, the next thread/process in the ready queue will begin
+    execution, like with the \texttt{yield()} or \texttt{exit()} functions.
 
-    This function will place the currently running thread in the queue
-    for the lock given as a parameter. See \ref{blockedqueues} for details on how the blocked
-    queue is implemented.
     See \ref{lockrelease} for details on what happens when a lock is released, and how a thread
     can become unblocked.
 
@@ -341,10 +346,12 @@
 
 
     \subsection{Synchronization Primitives} \label{locksimpl}
-    They are only meant to be used by threads? Why is that? Probably just simpler but
-    smart to discuss anyways.
-
-    Read about critical regions at page 121 in modern operating systems.
+    Each lock will be defined by the struct \texttt{lock\_t} in \texttt{lock.h}. This struct
+    will contain the state of the lock, as well as an array, defining the blocked queue for
+    this given lock. In order to use a lock, the lock must first be initialized by calling
+    \texttt{lock\_init()} with a pointer to the lock as a parameter. After this,
+    the lock can be aquired and released by calling the \texttt{lock\_aquire()} and \texttt{lock\_release()}
+    respectively.
 
     \subsubsection{\texttt{lock\_init(lock\_t *l)}}
     When initializing a lock we not only need to create the locking variable 
@@ -391,13 +398,12 @@
     is by waiting to aquire a lock. This means that the only queues we need are a ready queue and a
     queue for each lock. The ready queue has already been defined for us with the variable
     \texttt{pcb\_t *current\_running;} variable from \texttt{kernel.c}. When implementing the locking
-    mechanism, we need to populate the \texttt{lock\_t} struct from \texttt{lock.h}. This struct
-    needs to contain the definition of the lock, but also a pointer to the head of the queue waiting
-    to aquire this given lock. If no-one is waiting to aquire the lock it will be a null pointer.
-    When wanting to aquire a lock a thread can pass a pointer to the lock to the \texttt{lock\_acquire()}
-    function. Within this function the thread will check if the lock is available, if it is it will
-    aquire the lock and continue execution. If not, the executing thread will place itself in the queue
-    waiting for the lock and yield the processor. See \ref{locksimpl} for a detailed overview of how
+    mechanism, we need to populate the \texttt{lock\_t} struct from \texttt{lock.h}. 
+    This struct
+    needs to contain the definition of the lock, but also a pointer to the head of the queue of
+    threads waiting to aquire this given lock.
+    to aquire this given lock.
+    See \ref{locksimpl} for a detailed overview of how
     exactly the synchronization primitives of the locks will be implemented.
 
     \paragraph{Ready queue}\mbox{}\\
@@ -423,29 +429,66 @@
     \caption{Overview of the \texttt{pcb\_t} struct and the \texttt{current\_running} variable from \texttt{kernel.h}}
     \end{figure}
 
+    When a process or thread gives up the processor, it will either be placed in the
+    back of the ready queue, removed from the queue entirely or placed in a blocked
+    queue. When this happens, the pointers in the removed PCB will be updated to reflect
+    this, with \texttt{next} being set to NULL, and \texttt{previous} being set to the
+    previous entry in the queue, if placed in the ready queue, otherwise it will be set to
+    NULL.
+    
+
     \paragraph{Blocked queues}\mbox{}\\ \label{blockedqueues}
     The blocked queue for each lock will however be implemented as a normal array,
-    where each element is a pointer to a process control block. This can be seen
-    in the \texttt{block()} function from \texttt{scheduler.c}, which we will need to
-    implement. This function will add the currently running thread to the array passed
-    as a parameter. This array is the queue of threads waiting for a given resource. For
-    our implementation the only resources which will block in this way will be the locks
-    used for synchronization.
+    where each element is a pointer to a process control block. Each lock will have
+    an associated array, contained within the lock struct. The array will consist of
+    pointers to PCBs, the PCBs themselves will be stored in the \texttt{pcb} array 
+    in \texttt{kernel.c}.
 
-    \begin{figure}[ht]
+    Another possible way to implement the blocked queue would be to use a linked list
+    like with the ready queue. The reason we have chosen to use an array instead is
+    primarily due to matching the declaration of the \texttt{block} function in
+    \texttt{scheduler.c}.
+
+    \begin{figure}[htb]
     \begin{lstlisting}[language=C]
-    /* 'q' is a pointer to the waiting list where current_running should be
-     * inserted
-     */
-    void block(pcb_t **q) {
-       // To be implemented by us in P2b
-    }
+        /* 'q' is a pointer to the waiting list where current_running should be
+         * inserted
+         */
+        void block(pcb_t **q) {
+            // To be implemented by us in P2b
+        }
     \end{lstlisting}
-    \caption{The unimplemented \texttt{block} function from \texttt{scheduler.c}}
+    \caption{Overview of the \texttt{block()} function from \texttt{scheduler.c}}
     \end{figure}
 
-    % Temporarily here due to bug of above code section showing up in wrong subsection
-    \newpage
+    This function takes a pointer to a pointer to a PCB as a parameter. We have therefore
+    chosen for the blocked queue to be an array of pointers to PCBs, instead of the head of a
+    linked list, as this would only be a single level of indirection. This has the added
+    benifit of making the difference between the ready queue and the blocked queue more clear,
+    as we will not be using the same \texttt{next} and \texttt{previous} pointers in \texttt{pcb\_t}
+    for both.
+
+
+    In order to define the maximum size of the array, we will define an arbitrary
+    constant \texttt{MAX\_BLOCKED\_THREADS}, set to 128 in \texttt{lock.h}. This is done
+    because the number of threads is not passed as a parameter when initializing the lock,
+    and for simplicities sake we want to define the array at compile time. In a real-world
+    setting we would probably want to dynamically adjust the size of the array, in order
+    to take the dynamic number of threads into accound. This does however add complexity
+    and makes the whole solution more vulnerable to bugs. For our simple implementation 128
+    will be more than enough, while keeping the implementation simple.
+
+    The array will be defined as \texttt{pcb\_t *blocked[MAX\_BLOCKED\_THREADS];} in the \texttt{lock\_t} struct.
+    When initializing the array, all elements will be set to NULL. When a thread is blocked,
+    we will iterate through the array until we find the first NULL pointer. We will then
+    set this to point to the PCB of the blocked thread.
+
+    When a lock is released, we will give the lock to the first thread in the blocked queue.
+    See \ref{lockrelease} for details on how this handover happens. This PCB will then be
+    moved to the end of the ready queue, and all the remaining PCBs in the blocked queue will
+    be moved one position to the left. 
+    This is done to ensure that the first thread in the blocked queue
+    always resides at position 0 in the array.
 
     \subsection{Measuring running time}
 
