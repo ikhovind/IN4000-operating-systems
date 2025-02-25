@@ -70,6 +70,18 @@
     When the resource is freed it is immediately passed to the next process in queue for that lock to avoid starvation and hogging by only on thread.
     Then the process is moved to the ready queue again.
 
+    \begin{figure}[H]
+        \centering
+        \includegraphics[scale=0.4]{DesignResources/executionprocess.drawio.png}
+        \caption{Flow diagram of processes}
+    \end{figure}
+
+    \begin{figure}[H]
+        \centering
+        \includegraphics[scale=0.4]{DesignResources/executionthread.drawio.png}
+        \caption{Flow diagram of threads}
+    \end{figure}
+
     \subsection{Single-entry system call mechanism}
 
     \subsection{Locks}
