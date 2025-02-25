@@ -15,6 +15,8 @@
 \usepackage{graphicx}
 \usepackage[normalem]{ulem}
 \usepackage{listings}
+\usepackage{marginnote}
+\usepackage{arydshln}
 
 \graphicspath{ {./DesignResources/} }
 
@@ -103,19 +105,25 @@
     \section{Low level design}
     \subsection{Initializing processes and threads}
     \subsubsection{Stack layout}
-    Our minimal example will have two processes, running in our equivalent of user space,
-    and a number of kernel threads running in kernel space. Each process will therefore
-    have its own stack in user space, while the kernel threads each will have a single
-    stack in kernel space.
-
-    TODO explain more about why this number of stacks, why do the processes get kernel stacks?
+    Our implementation will have two processes running in our equivalent of user space,
+    and a number of kernel threads running in kernel space. Since we are using kernel threads,
+    each of them will have a single stack in kernel space. The processes are running in our
+    equivalent of user space although no protections are implemented. Each process will
+    have two stacks, one stack for user space and one stack for kernel space. The stack in
+    kernel space will be used when the process invokes a system call, and the stack in user
+    space will be used for all other operations. The reason for the process having a dedicated
+    kernel stack is for security reasons. By using the kernel stack, we know that when in kernel
+    mode the stack pointers contain valid values, as the process can corrupt its own stack in user
+    mode.
 
     \subsubsection{The process control block} \label{pcb}
     For our minimal example, the PCB only needs to contain information needed to restore
     the state of the process after a context switch. We therefore need to store the
     general purpose registers, the segment registers, the stack base pointer, the stack
-    index pointer,
-    and the program counter. For convencience we will also assign each PCB
+    index pointer
+    and the program counter. For processes we will also store the stack pointers for
+    the associated kernel stack.
+    For convencience we will also assign each PCB
     an unique ID. This will be used to identify which process is holding a lock.
 
     \begin{center}
@@ -126,6 +134,7 @@
         General Purpose Registers  \\
         Segment Registers  \\
         Stack pointers  \\
+        Kernel Stack pointers (for processes) \\
         Program counter  \\
         Process ID  \\
      \hline
@@ -143,15 +152,65 @@
     the macros \texttt{KERNEL\_ADDR}, \texttt{PROCESS1\_ADDR} and \texttt{PROCESS2\_ADDR}.
     These can be used to set the code segement registers and the entry point for each process.
     Since the threads are kernel threads, we can set their code segment to \texttt{KERNEL\_ADDR}.
-    Using the recommended stack size of 8KB, we can calculate each stack base by adding the offset
-    and the size of the stack to the base of the previous stack:
+    Using the recommended stack size of 8KB, we can calculate the starting address of the stack
+    by adding
+    the size of the stack to the base of the previous stack:
     \[
-        base = STACK\_MIN + STACK\_OFFSET + STACK\_SIZE \cdot (process ID + 1)
+        stack\ start = STACK\_MIN + STACK\_SIZE \cdot (counter)
     \]
 
-    TODO - explain how the execution of the first process/thread is started.
-    How does it pick which one to start first
+    Where $counter$ is a counter from 1 to 11, depending on which stack we are allocating.
 
+
+    This will place the stack for process 1 at the border of process 2, as given in the Makefile.
+    This makes logical sense as the stack grows downwards, towards lower memory. 
+
+    When allocating kernel stacks for the threads and processes, we can continue the above
+    calculation. Normally, the
+    a process' kernel stack would be smaller than the user stack to save memory, but for
+    our implementation we have enough memory to allocate a 8KB for all 11 stacks.
+
+
+    \begin{figure}[ht] % ’ht’ tells LaTeX to place the figure ’here’ or at the top of the page
+        \begin{center}
+        \begin{tabular}{ |c | c | }
+            \hline
+            Stack & address \\
+            \hline
+            Process 1 user stack & 0x12000  \\
+            \hdashline
+            Process 2 user stack & 0x14000  \\
+            \hdashline
+            Process 1 kernel stack & 0x16000  \\
+            \hdashline
+            Process 2 kernel stack & 0x18000  \\
+            \hdashline
+            Thread 1 stack & 0x1A000  \\
+            \hdashline
+            Thread 2 stack & 0x1C000  \\
+            \hdashline
+            Thread 3 stack & 0x1E000  \\
+            \hdashline
+            Thread 4 stack & 0x20000  \\
+            \hdashline
+            Thread 5 stack & 0x22000  \\
+            \hdashline
+            Thread 6 stack & 0x24000  \\
+            \hdashline
+            Thread 7 stack & 0x26000  \\
+         \hline
+        \end{tabular}
+        \end{center}
+        \caption{Table showing thread and process stack addresses}
+    \end{figure}
+
+    After the initial setup, the \texttt{\_start()} function will populate the ready queue.
+    For simplicities sake it will set the first PCB from the \texttt{pcb} array to be the
+    currently running thread/process. Because the normal scheduler expects to use the ready queue
+    to find the next process to run, we have to perform the first initialization manually.
+    \todo{I don't know if this is true lol}
+    This is done by populating the necessary registers
+    with the data stored in the PCB, and then jumping to the program counter.
 
     \subsection{Non-preemptive scheduler} \label{nonpreemptivescheduler}
     A thread can be in one of three states: \textit{running}, \textit{ready} or \textit{blocked}.
