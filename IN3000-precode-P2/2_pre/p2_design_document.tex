@@ -52,11 +52,22 @@
     \end{titlepage}
 
     \section{Introduction}
-    General TODO
-    \begin{itemize}
-        \item Write intro
-        \item How are the threads actually run? Who invokes the functions?
-    \end{itemize}
+    In this exercise we implement a simple kernel with a non-preemptive scheduler
+    where all processes and threads reside in kernel space. \\
+    Here, a thread is linked to the kernel and using synchronization parameters, while a 
+    process is seperately executed. Still, they all share the same flat address space. 
+
+    For processes there are system calls to execute yield and exit functionality. \\
+    Since threads are a part of the kernel, they directly interact with the scheduler. 
+
+    In the end, there is a performance evaluation counting the time 
+    it takes our project to perform a context switch.
+
+    This teaches us about context saving and switching, trapping to kernel through system
+    calls, implementing locking mechanisms and actually initializing and starting processes. \\
+    It also makes us practice the interworking of assembler and high level code even more.
+
+
     \section{High level design}
     \subsection{Initialization}
     Man, honestly idk
