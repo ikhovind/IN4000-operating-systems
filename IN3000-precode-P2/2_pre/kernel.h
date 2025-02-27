@@ -7,11 +7,29 @@
   #define KERNEL_H
 
 /* Includes */
-  #include  "common.h"
+ #ifdef TESTING
+#include "test_common.h"
+#else
+#include "common.h"
+#endif 
+
 /* Cast 0xf00 into pointer to pointer to function returning void
  * ENTRY_POINT is used in syslib.c to declare 'entry_point'
  */
 #define ENTRY_POINT ((void (**)()) 0xf00)
+
+typedef enum {
+    PROCESS_USER_MODE,
+    PROCESS_KERNEL_MODE,
+    THREAD,
+} process_type_t;
+
+typedef enum {
+  STATUS_FIRST_TIME  = 0,
+  STATUS_READY,
+  STATUS_BLOCKED,
+  STATUS_EXITED
+} status_t;
 
 /* Constants */
 enum {
@@ -40,8 +58,16 @@ enum {
  * a thread or process
  */
 typedef struct pcb_t {
-        struct pcb_t *next,  /* Used when job is in the ready queue */
-         *previous;
+    /* Used when job is in the ready queue */
+    struct pcb_t *next, *previous;
+    uint32_t stack_pointer;
+    uint32_t base_pointer;
+    uint32_t k_stack_pointer;
+    uint32_t k_base_pointer;
+    status_t status;
+    process_type_t type;
+    uint32_t program_counter;
+    uint32_t pid;
 } pcb_t;
 
 /* Variables

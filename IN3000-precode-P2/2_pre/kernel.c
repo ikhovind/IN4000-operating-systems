@@ -18,6 +18,8 @@ pcb_t    *current_running;
  * - set up stacks
  * - start first thread/process
  */
+
+#ifndef TESTING
 FUNCTION_ALIAS(kernel_start, _start);
 void _start(void) {
   int    i,
@@ -42,6 +44,7 @@ void _start(void) {
 
   while (1);
 }
+#endif
 
 /* Helper function for kernel_entry, in entry.S. Does the actual work
  * of executing the specified syscall.
