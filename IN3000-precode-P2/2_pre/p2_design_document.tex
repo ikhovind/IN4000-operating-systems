@@ -2,12 +2,23 @@
 
 \usepackage{fancyhdr}
 \usepackage{tikz}
+\usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,}
+\tikzset{elliptic state/.style={draw,ellipse}}
+
 \usepackage{amsmath}
 \usepackage[parfill]{parskip} % New line between paragraphs, no indentation
+\usepackage[format=hang, justification=centering]{caption}% or e.g. [format=hang]
 \usepackage{geometry}
 \usepackage{float}
 \usepackage{hyperref}
 \usepackage{todonotes}
+\usepackage{graphicx}
+\usepackage[normalem]{ulem}
+\usepackage{listings}
+\usepackage{marginnote}
+\usepackage{arydshln}
+
+\graphicspath{ {./DesignResources/} }
 
 \addtolength{\oddsidemargin}{-.400in}
 \addtolength{\evensidemargin}{-.000in}
@@ -15,7 +26,7 @@
 
 \pagestyle{fancy}
 \fancyhead[L]{IN3000/IN4000 - Group 2 - P2} % left header
-\fancyhead[R]{Ingebrigt Hovind \& Alexander Götting} % right header
+\fancyhead[R]{Candidate No. 150003 \& 155019} % right header
 \renewcommand{\headrulewidth}{0pt} % remove the horizontal line
 
 \AddToHook{cmd/section/before}{\clearpage}
@@ -23,28 +34,468 @@
 \newcommand\topwg[2]{%
   \makebox[3ex][l]{\makebox[2ex][r]{\tiny{#1}}}\belowbaseline[-.3\ht\strutbox]{#2}
 }
+\pagenumbering{arabic}
+
 
 \title{IN4000/IN3000 - Spring 2025 \\
 \large Group 2 \\
 \vspace{0.5cm}
 \large P2 Design Document
 }
-\author{Ingebrigt Hovind (ikhovind) \& Alexander Götting (alexagot)}
+\author{Candidate No. 150003 \& 155019}
 \date{\today}
 
 \begin{document}
     \begin{titlepage}
         \maketitle
+        \thispagestyle{empty}
     \end{titlepage}
 
-    \section{Theory questions}
-
-
     \section{Introduction}
+    In this exercise we implement a simple kernel with a non-preemptive scheduler
+    with no protection between user and kernel mode.
+
+    For processes there are system calls to execute yield and exit functionality.
+    Since threads are a part of the kernel, they directly interact with the scheduler. 
+
+    In the end, there is a performance evaluation counting the time 
+    it takes our project to perform a context switch.
+
+    This teaches us about context saving and switching, trapping to kernel through system
+    calls, implementing locking mechanisms and actually initializing and starting processes.
+    It also makes us practice the interworking of assembler and high level code.
+
     \section{High level design}
+    \subsection{Initialization}
+    Before any thread or process can run, the operating system has to initialize the
+    necessary data structures.
+    This includes the process control blocks and stacks for the threads and processes.
+
+    After these data structures have been set up, the initializer will populate the ready queue.
+    The location of the processes in memory is defined in the Makefile, and the OS can then
+    easily jump to the first instruction of a process.
+
+    \subsection{Scheduler}
+    The implemented scheduler will be non-preemptive.
+    This means threads and processes decide on their own when to free resources, so no external signals for context switches are needed.
+    A thread calls yield() or exit() directly from the scheduler, while a process will make a system call to enter the kernel and
+    achieve the same.
+
+    Calling yield implies that the process should continue to run at a later time.
+    To be able to seamlessly do that, the whole context in which the process operated has to be preserved.
+    This is done with the help of the stack and the process control block. The queues consist of these PCBs.
+
+    When a job is not running, it can be in one of several queues.
+    The main queue is the ready queue. Here are the threads or processes that wish to use the CPU resources now.
+    There is also a blocked queue for each lock where threads lie that are waiting to access the resource.
+    When the resource is freed, it is immediately passed to the next thread in queue for that lock to avoid starvation
+    and for a more predicatble behavior.
+    After a lock has been given to thread, the thread is moved to the ready queue.
+
+    \begin{figure}[H]
+        \centering
+        \includegraphics[scale=0.6]{DesignResources/executionprocess.drawio.png}
+        \caption{Flow diagram of processes}
+    \end{figure}
+
+    \begin{figure}[H]
+        \centering
+        \includegraphics[scale=0.6]{DesignResources/executionthread.drawio.png}
+        \caption{Flow diagram of threads}
+    \end{figure}
+
+    \subsection{Single-entry system call mechanism}
+
+    \subsection{Locks}
+    Locks consist of a status (locked/unlocked), a resource and blocked queue that is specific to the lock.
+
+    A thread ends up in a blocked queue when it tries to access a locked resource.
+    When accessing a busy resource, the thread is paused, queued and yields the processor to other threads.
+    First, it is queued in the blocked queue and only after the lock has been freed and ownership has been transferred to this thread
+    it is put back in the ready queue and can gain CPU time.
+
+    \subsection{Efficiency measurement}
+    To evaluate the time a context switch takes the time needs to be measurement immediately after yield/exit have been called
+    and once again before the jump to the new process.
+
+    The time should be measured in clock cycles to get a more consistent value across different architectures.
+    It is always simple to recalculate it into seconds given the cores frequency.
+
 
     \section{Low level design}
+    \subsection{Initializing processes and threads}
+    \subsubsection{Stack layout}
+    Our implementation will have two processes running in our equivalent of user space,
+    and a number of kernel threads running in kernel space. Since we are using kernel threads,
+    each of them will have a single stack in kernel space. Each process will
+    have two stacks, one stack for our "user space" and one stack for kernel space. The stack in
+    kernel space will be used when the process invokes a system call, and the stack in user
+    space will be used for all other operations. The reason for the process having a dedicated
+    kernel stack is for security reasons. By using the kernel stack, we know that when in kernel
+    mode the stack pointers contain valid values, as the process can corrupt its own stack in user
+    mode.
 
-    \section{Future work}
+    \subsubsection{The process control block} \label{pcb}
+    For our minimal example, the PCB only needs to contain information needed to restore
+    the state of a thread or process after a context switch. We therefore need to store the
+    general purpose registers, the segment registers, the stack base pointer, the stack
+    index pointer
+    and the program counter. For processes we will also store the stack pointers for
+    the associated kernel stack.
+    For convencience we will also assign each PCB
+    an unique ID. This will be used to identify which process is holding a lock.
+
+    \begin{figure}[H]
+        \begin{center}
+        \begin{tabular}{ |c| }
+            \hline
+            Process Control Block \\
+            \hline
+            Stack pointers  \\
+            Kernel Stack pointers (for processes) \\
+            Status (ready, blocked, exited)  \\
+            Type (Process User Mode, Process Kernel, Thread)  \\
+            Program counter \\
+            Process ID  \\
+         \hline
+        \end{tabular}
+        \end{center}
+        \caption{Overview of the contents of a process control block}
+    \end{figure}
+
+
+    \subsubsection{\texttt{\_start()} function}
+    The \texttt{\_start()} function is the entry point for the kernel. This function is
+    responsible for setting up the initial process control blocks for each process/thread
+    and starting the first process or thread. In order to do this, it needs to find
+    the location of the different segments and stack pointers for each PCB.
+
+    The code location of the kernel and each process are defined in the Makefile, through
+    the macros \texttt{KERNEL\_ADDR}, \texttt{PROCESS1\_ADDR} and \texttt{PROCESS2\_ADDR}.
+    These can be used to set the code segement registers and the entry point for each process.
+    Since the threads are kernel threads, we can set their code segment to \texttt{KERNEL\_ADDR}.
+    Using the recommended stack size of 8KB, we can calculate the starting address of the stack
+    by adding
+    the size of the stack to the base of the previous stack:
+    \[
+        stack\ start = STACK\_MIN + STACK\_SIZE \cdot (counter)
+    \]
+
+    Where $counter$ is a counter from 1 to 11, depending on which stack we are allocating.
+
+
+    This will place the stack for process 1 at the border of process 2, as given in the Makefile.
+    This makes logical sense as the stack grows downwards, towards lower memory.
+
+    When allocating kernel stacks for the threads and processes, we can continue the above
+    calculation. Normally, the
+    a process' kernel stack would be smaller than the user stack to save memory, but for
+    our implementation we have enough memory to allocate a 8KB for all 11 stacks.
+
+
+    \begin{figure}[ht] % ’ht’ tells LaTeX to place the figure ’here’ or at the top of the page
+        \begin{center}
+        \begin{tabular}{ |c | c | }
+            \hline
+            Stack & address \\
+            \hline
+            Process 1 user stack & 0x12000  \\
+            \hdashline
+            Process 2 user stack & 0x14000  \\
+            \hdashline
+            Process 1 kernel stack & 0x16000  \\
+            \hdashline
+            Process 2 kernel stack & 0x18000  \\
+            \hdashline
+            Thread 1 stack & 0x1A000  \\
+            \hdashline
+            Thread 2 stack & 0x1C000  \\
+            \hdashline
+            Thread 3 stack & 0x1E000  \\
+            \hdashline
+            Thread 4 stack & 0x20000  \\
+            \hdashline
+            Thread 5 stack & 0x22000  \\
+            \hdashline
+            Thread 6 stack & 0x24000  \\
+            \hdashline
+            Thread 7 stack & 0x26000  \\
+         \hline
+        \end{tabular}
+        \end{center}
+        \caption{Table showing thread and process stack addresses}
+    \end{figure}
+
+    After the initial setup, the \texttt{\_start()} function will populate the ready queue and
+    set the \texttt{current\_running} variable. We will then populate the registers and set up the stack
+    pointers for the first process, before finally jumping to the address as defined in the
+    Makefile.
+
+    \subsection{Non-preemptive scheduler} \label{nonpreemptivescheduler}
+    A thread can be in one of three states: \textit{running}, \textit{ready} or \textit{blocked}.
+    Our simple kernel is non-preemptive and has only one core, so only one thread can be running
+    at a time. When a thread is running, it can either yield, exit or be blocked by trying to
+    aquire a lock. Below you can see a state digram describing the different states a thread can
+    be in, and how it transitions between them.
+    The transitions in the state diagram below are handled by the non-preemptive scheduler which
+    we have to implement as part of this project. This scheduler is responsible for handling the
+    switching of threads and processes, as well as for for managing the ready and blocked queues.
+
+    \begin{figure}[H] % ’ht’ tells LaTeX to place the figure ’here’ or at the top of the page
+    \centering % centers the figure
+        \begin{tikzpicture}[node distance=1cm and 1.5cm]
+            \node[elliptic state] (Running) {Running};
+            \node[elliptic state, below left = of Running] (Blocked) {Blocked};
+            \node[elliptic state, below right = of Running] (Ready) {Ready};
+            \draw[->]
+                (Running) edge[bend right=15] node[above, pos=0.6, xshift=-0.9cm] {Wait on lock} (Blocked)
+                (Running) edge[below, bend left, left=0.3, right = .5] node{Yield processor} (Ready)
+                (Ready) edge[below, bend left, right=0.3, left = .5] node{Schedule thread} (Running)
+                (Blocked) edge[below, bend right=15] node{Aquire lock} (Ready);
+        \end{tikzpicture}
+    \caption{A state diagram describing the different states a thread can be in\\ and how it transitions between them}
+    \label{threadstates}
+    \end{figure}
+
+
+    Because the scheduler we have to implement is non-premptive, it
+    relies on the processes and threads giving up the processor themselves. This can be done
+    by invoking the \texttt{yield()} or \texttt{exit()} system calls (for processes) or invoking
+    the functions directly from the scheduler (for kernel threads). Threads can also be preempted
+    by attempting to aquire a busy lock, which will invoke the \texttt{block()} function from the
+    scheduler. See \ref{locksimpl} for details on how the locking mechanism is implemented, and
+    when the \texttt{block()} function is called.
+
+    \subsubsection{The \texttt{yield()} scheduler function} \label{yieldscheduler}
+    When a kernel thread want to give up the processor, it will invoke the \texttt{yield()} function
+    from \texttt{scheduler.c} directly. When a process wants to give up the processor, it will invoke
+    \texttt{yield()} through the \texttt{scheduler\_entry()} function.
+    This function is responsible for saving the kernel stack of the
+    process/thread, moving the thread to the back of the ready queue,
+    and then invoking the \texttt{scheduler()} function to set up the next running job.
+
+    Saving the state of a process/thread is done by pushing all the general purpose and segment registers
+    on the kernel stack and storing the stack pointer and program counter in the PCB.
+
+    \subsubsection{The \texttt{scheduler\_entry()} scheduler function}
+    When a process wants to either yield or exit, it will enter the scheduler through the
+    \texttt{scheduler\_entry()} function. See \ref{syscallapi} for details on the flow of the
+    system call. \texttt{scheduler\_entry()} will check the argument which was passed to the system call,
+    and then either invoke the \texttt{yield()} or \texttt{exit()} function.
+
+    \subsubsection{The \texttt{exit()} scheduler function}
+    When a thread is done executing, it will invoke the \texttt{exit()} function directly.
+    If a process is done executing, it will invoke the \texttt{exit()} function through the
+    \texttt{scheduler\_entry()} function.
+    \texttt{exit()} is similar to the \texttt{yield()} function, but instead of
+    placing the currently running thread in the back of the ready queue, it removes it from
+    the queue entirely. It will also update the state of the process in the PCB to reflect the new state.
+    Finally it invokes the \texttt{scheduler()} function to set up the next
+    running job.
+
+    \subsubsection{The \texttt{block()} scheduler function} \label{blockscheduler}
+    When a thread tries to aquire a busy lock, the \texttt{block()} function is called
+    from the \texttt{lock\_aquire()} function. When a thread is blocked, the scheduler
+    will halt the execution of the thread in the same way as when \texttt{yield()} is
+    called, but instead of placing the thread in the back of the ready queue, the thread
+    is placed in the blocked queue for the given lock. This blocked queue has to be passed
+    as a parameter to the \texttt{block()} function. See \ref{blockedqueues} for details
+    on how the blocked queue is implemented.
+    After a thread has been blocked, \texttt{block()} will invoke the \texttt{scheduler()}
+    function to begin execution of the next PCB in the ready queue.
+
+    See \ref{lockrelease} for details on what happens when a lock is released, and how a thread
+    can become unblocked.
+
+    \subsubsection{The \texttt{unblock()} scheduler function} \label{unblockscheduler}
+    If there are threads in the waiting queue when a thread invokes \texttt{lock\_release()}, the lock will
+    be given to the first thread in the blocked queue. After this happens, the \texttt{unblock()} function has to
+    free the first thread waiting for the lock, and move it back into the ready queue.
+
+    \subsubsection{Dispatching a ready thread} \label{dispatchingready}
+    When restoring a thread or process from the ready queue, the scheduler has to restore
+    the state from the given PCB. This happens through two steps, first the \texttt{scheduler()}
+    will set the \texttt{current\_running} variable to point to the PCB of the next process to run.
+    It will then restore the state of the kernel stack.
+    The rest of the registers are restored from the kernel stack. If the PCB belongs to a process,
+    it will switch to the user stack after it is done restoring the rest of the state. Finally,
+    it will invoke the dispatcher, which will jump to the program counter stored in the PCB.
+
+    \subsection{System call mechanism}
+    When our processes want to interact with the kernel, they have to do so through a system call.
+    The API for the system calls is defined in \texttt{syslib.c}. Because we are not implementing
+    any protections between user mode and kernel mode, these implementations are relatively simple.
+
+    \subsubsection{System call API} \label{syscallapi}
+    For our system call API we have to implement two functions, \texttt{yield()} and \texttt{exit()}.
+    The system call API is only relevant for processes, as the the threads we are using are kernel threads,
+    and therefore do not have to make a
+    system call to get access to kernel functionality.
+    This can be seen by the process files importing the \texttt{syslib.h}
+    file, while the threads import the \texttt{scheduler.h} directly. This section will describe
+    how the system call API is implemented, see \ref{nonpreemptivescheduler} for details on how
+    the lower level functionality, which is invoked after performing the system call, is implemented.
+
+    Since system calls are a way to transition from user mode to kernel mode, they are a
+    possible attack vector for programs looking for elevated privileges. It is therefore
+    important to keep the transisition secure. One of the most important ways to do this
+    is to keep the transition as simple as possible. This way it is easier to verify that the transition
+    to kernel mode only happens in a secure manner. One of the ways this manifests is that
+    the system call API only has a single entry point to the kernel. In our task everything
+    runs with elevated privileges, but we still want to emulate this single-entry system call framework
+    as specified in the project description. Because we will not implement any protection we do not
+    have to check whether or not a process is authorized to make a given system call, and
+    we can implement the system call mechanism as a simple jump table. This means that the
+    only functionality of the system call is to jump to a given function,
+    depending on the argument passed to the system call via the stack. For the \texttt{yield()}
+    system call the argument is \texttt{0}, for the \texttt{exit()} system call the argument is \texttt{1}.
+    These arguments are defined via an enum in \texttt{kernel.h}.
+
+    When a process wants to make a system call, it will invoke either the \texttt{yield()} or
+    \texttt{exit()} function from \texttt{syslib.c}. These function will invoke the \texttt{SYSCALL} macro,
+    passing along the argument for the corresponding system call. The \texttt{SYSCALL} macro will
+    push
+    the passed argument onto the stack, and jump
+    to the function pointed to by the pointer located at address \texttt{0xf00}.
+    In the \texttt{\_start} function from \texttt{kernel.c}, this pointer set to point to \texttt{kernel\_entry}.
+    \texttt{kernel\_entry} is defined in \texttt{entry.S}.
+
+    Since we are implementing our system call API as a simple jump table, the \texttt{kernel\_entry} is relatively
+    simple. It will store the argument passed on top of the stack, store the current user stack pointer registers
+    in the process control block, and the switch to the kernel stack and push the argument passed to the system call.
+    After this has been performed, it will jump to
+    the \texttt{scheduler\_entry} routine if the system call is yielding the CPU or exiting.
+    The \texttt{scheduler\_entry} routine is defined in \texttt{entry.S} along with \texttt{kernel\_entry}
+    and is responsible for saving the state of the process and the kernel to the process control block
+    before invoking the function in \texttt{scheduler.c} that corresponds to the system call.
+    As mentioned above, details on the implementation
+    of the scheduler functions can be found in \ref{nonpreemptivescheduler}.
+
+    \subsubsection{Returning from the system call}
+    From the perspective of the process, it will look as if the system call returns immediately.
+    In order to achieve this we have to preserve the state of the process before executing another process.
+    This is done by saving the state of the process in the process control block, and then restoring
+    it when returning. See \ref{pcb} for details on what exactly is saved in the PCB. For our case,
+    none of the system calls have a return value, so the only thing that has to be done is to restore
+    of the running thread and jump to the stored program counter. See \ref{dispatchingready} for details
+    on how a thread or process is restored from the ready queue.
+
+    \subsection{Synchronization Primitives} \label{locksimpl}
+    In order to protect critical regions and shared variables between threads, we need to implement
+    a simple locking mechanism. This will be done by implementing a lock struct, as well as a set
+    of associated functions in \texttt{lock.c}.
+
+    Each lock will be defined by an instance of the struct \texttt{lock\_t}.
+    This struct will contain the state of the lock, the ID of the thread holding
+    the lock,
+    as well as a pointer to the head of the linked list defining the blocked queue for
+    this given lock. In order to use a lock, the lock must first be initialized by calling
+    \texttt{lock\_init()} with a pointer to the lock as a parameter. After this,
+    the lock can be aquired and released by calling the \texttt{lock\_aquire()} and \texttt{lock\_release()}
+    functions respectively.
+
+    \subsubsection{\texttt{lock\_init()}}
+    When initialzing a lock we need to make sure that every variable is set properly.
+    First we set the state of the lock to be \texttt{UNLOCKED}, the ID holding the lock
+    be set to -1 and we set the head of the blocked queue to NULL.
+    This is done to
+    ensure that the queue is empty when the lock is initialized.
+    After this, the lock is ready to be used. It is possible that all the variables are
+    set properly before initializing the lock, but it is still important to initialize
+    properly in order to avoid hard-to-debug
+    problems, for example if the lock has been changed before being initialized.
+
+    \subsubsection{\texttt{lock\_aquire()}}
+    When a thread enters a critical region, it must first aquire a lock. This is done by calling
+    the \texttt{lock\_aquire()} function, with a pointer to the lock as a parameter. This function
+    will either aquire the lock and return, or place the currently running thread in the waiting
+    queue for that lock and yield the processor.
+
+    Normally, we would have to check and aquire the lock using an atomic operation,
+    but since we have only one core and a non-preemptive scheduler, we do not have to worry about
+    race conditions related to a thread being preempted while aquiring a lock.
+
+    \paragraph{If the lock is free}\mbox{}\\
+    Since we do not have to worry about being preempted while aquiring a lock, aquiring
+    a free lock is very simple. We simply check if the lock is free, and if it is, we mark
+    it as busy, set the currently running thread as the holder of the lock, and return.
+
+    \paragraph{If the lock is busy}\mbox{}\\
+    If the lock is busy, the \texttt{lock\_aquire()} function will block the currently running
+    while it is waiting for the lock to be freed. This is done by invoking \texttt{block()} from
+    \texttt{scheduler.c}. See \ref{blockscheduler} for details on how the \texttt{block()} function
+    is implemented. When the thread wakes up again, it will have aquired the lock and can continue
+    executing. We know this is the case because we hand the control of the lock to the thread before
+    it is moved to the ready queue. If the lock was instead freed and anyone could aquire it,
+    then we would have to perform the check for if the lock is free in a loop, as we would not know if another thread had
+    aquired the lock before we woke up.
+
+    \subsubsection{\texttt{lock\_release()}} \label{lockrelease}
+    When a thread is done in a critical region, it will release the lock by calling the \texttt{lock\_release()}.
+    This function will remove itself as the owner of the lock, and check if there are any threads waiting to
+    aquire the lock. If there is, it will set the owner to be the first waiting thread
+    and then call \texttt{unblock()} from \texttt{scheduler.c} (see \ref{unblockscheduler}) to unblock the
+    first waiting thread, which now holds the lock.
+
+    \subsubsection{Queues}
+    When a process or thread invokes \texttt{yield()} or \texttt{exit()}, the scheduler needs
+    to know which thread or process should execute next. Because we are simulating
+    a single-core CPU, only one process can be running at a time. With our relatively simple scenario
+    we are not waiting on I/O to return or anything similar, so the only way for a process to be blocked
+    is by waiting to aquire a lock. This means that the only queues we need are a ready queue and a
+    queue for each lock. The ready queue has already been defined for us with the variable
+    \texttt{pcb\_t *current\_running;} variable from \texttt{kernel.c}, and the blocked queues
+    will be implemented in the \texttt{lock\_t} struct, as mentioned in \ref{blockedqueues}.
+
+    \paragraph{Ready queue}\mbox{}\\
+    The ready queue will be implemented as a doubly-linked list, with the first node being the
+    currently running process. This can be seen in the definition of \texttt{pcb\_t} and the
+    \texttt{currently\_running} variable from \texttt{kernel.h}
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+        /* The process control block is used for storing various information
+         * about a thread or process
+         */
+        typedef struct pcb_t {
+                struct pcb_t *next,  /* Used when job is in the ready queue */
+                 *previous;
+        } pcb_t;
+
+        /* Variables
+         * The currently running process, and also a pointer to the ready queue
+         */
+        extern pcb_t *current_running;
+    \end{lstlisting}
+    \caption{Overview of the \texttt{pcb\_t} struct and the \texttt{current\_running} variable from \texttt{kernel.h}}
+    \end{figure}
+
+    When a process or thread gives up the processor, it will either be placed in the
+    back of the ready queue, removed from the queue entirely or placed in a blocked
+    queue. When this happens, the pointers in the removed PCB will be updated to reflect
+    this, with \texttt{next} being set to NULL, and \texttt{previous} being set to the
+    previous entry in the queue, if placed in the ready queue, otherwise it will be set to
+    NULL.
+
+
+    \paragraph{Blocked queues}\mbox{}\\ \label{blockedqueues}
+    The blocked queue for each lock will be implemented as a doubly linked list, using
+    the same pointers in the \texttt{pcb\_t} struct as the ready queue. Each lock will have
+    an associated linked list, contained within the lock struct. The PCBs themselves will
+    be stored in the \texttt{pcb} array
+    in \texttt{kernel.c}.
+
+    When a thread is blocked
+    we will iterate through the queue until we find the first NULL pointer. We will then
+    set this to point to the PCB of the blocked thread.
+
+    When a lock is released, we will give the lock to the first thread in the blocked queue.
+    See \ref{lockrelease} for details on how this handover happens.
+
+    \subsection{Measuring running time}
+    As an additional part of our task we have to measure the time it takes to perform a context switch.
+    This will be done by using the provided \texttt{get\_timer()} function. We will measure the time
+    it takes from entering the \texttt{yield()} system call to the end of the \texttt{kernel\_entry()} function.
+
 \end{document}
 

@@ -1,0 +1,51 @@
+<mxfile host="Electron" modified="2025-02-25T12:20:55.151Z" agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/21.5.1 Chrome/112.0.5615.204 Electron/24.6.0 Safari/537.36" etag="BRj8XojMj6mx6j1ms9cN" version="21.5.1" type="device">
+  <diagram name="Seite-1" id="x8ZvL-1FvAZOwbX_KXw9">
+    <mxGraphModel dx="954" dy="604" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1654" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="upcZfZCFHE_tojoKfFyS-8" value="gets scheduled" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;" parent="1" source="upcZfZCFHE_tojoKfFyS-1" target="upcZfZCFHE_tojoKfFyS-2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="upcZfZCFHE_tojoKfFyS-1" value="Process is initialized" style="rounded=1;whiteSpace=wrap;html=1;" parent="1" vertex="1">
+          <mxGeometry x="360" y="120" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="upcZfZCFHE_tojoKfFyS-7" value="syslib.exit()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.25;exitY=1;exitDx=0;exitDy=0;" parent="1" source="upcZfZCFHE_tojoKfFyS-2" target="upcZfZCFHE_tojoKfFyS-3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="TmOhtQYXYsS8UAzZ9pp1-4" value="syslib.yield()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.75;exitY=1;exitDx=0;exitDy=0;" parent="1" source="upcZfZCFHE_tojoKfFyS-2" target="TmOhtQYXYsS8UAzZ9pp1-2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="upcZfZCFHE_tojoKfFyS-2" value="Process is running" style="rounded=1;whiteSpace=wrap;html=1;" parent="1" vertex="1">
+          <mxGeometry x="360" y="200" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="upcZfZCFHE_tojoKfFyS-3" value="Process terminated,&lt;br&gt;dequeued from ready-queue" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" parent="1" vertex="1">
+          <mxGeometry x="280" y="280" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="upcZfZCFHE_tojoKfFyS-5" value="process gets&amp;nbsp;&lt;br&gt;scheduled again" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;dashed=1;fillColor=#ffe6cc;strokeColor=#d79b00;" parent="1" source="upcZfZCFHE_tojoKfFyS-4" target="upcZfZCFHE_tojoKfFyS-2" edge="1">
+          <mxGeometry x="0.2222" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="upcZfZCFHE_tojoKfFyS-4" value="Process paused,&lt;br&gt;context saved,&lt;br&gt;queued at the back" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" parent="1" vertex="1">
+          <mxGeometry x="440" y="440" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="upcZfZCFHE_tojoKfFyS-9" value="&lt;span style=&quot;background-color: rgb(255, 206, 159);&quot;&gt;Kernel code&lt;/span&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;" parent="1" vertex="1">
+          <mxGeometry x="280" y="240" width="55" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="TmOhtQYXYsS8UAzZ9pp1-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;dashed=1;fillColor=#ffe6cc;strokeColor=#d79b00;" parent="1" source="TmOhtQYXYsS8UAzZ9pp1-2" target="TmOhtQYXYsS8UAzZ9pp1-3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="TmOhtQYXYsS8UAzZ9pp1-2" value="kernel_entry" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" parent="1" vertex="1">
+          <mxGeometry x="440" y="280" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="TmOhtQYXYsS8UAzZ9pp1-6" value="scheduler.yield()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;fillColor=#ffe6cc;strokeColor=#d79b00;dashed=1;" parent="1" source="TmOhtQYXYsS8UAzZ9pp1-3" target="upcZfZCFHE_tojoKfFyS-4" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="TmOhtQYXYsS8UAzZ9pp1-3" value="scheduler_entry" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" parent="1" vertex="1">
+          <mxGeometry x="440" y="360" width="120" height="40" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
