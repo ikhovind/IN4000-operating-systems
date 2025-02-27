@@ -17,6 +17,11 @@ void yield(void) {
  * picked process.
  */
 void scheduler(void) {
+    // current_running has to be saved by another function
+    // before this is called
+    pcb_t* old = current_running;
+    current_running = current_running->next;
+    old->next = NULL;
 }
 
 /* dispatch() does not restore gpr's it just pops down the kernel_stack,
@@ -37,6 +42,20 @@ void exit(void) {
  * inserted
  */
 void block(pcb_t **q) {
+    current_running->status = STATUS_BLOCKED;
+    pcb_t* queue_head = *q;
+    if (queue_head == NULL) {
+        *q = current_running;
+        current_running->previous = NULL;
+    } else {
+        pcb_t* last = queue_head;
+        while (last->next != NULL) {
+            last = last->next;
+        }
+        last->next = current_running;
+        current_running->previous = last;
+    }
+    scheduler();
 }
 
 /* Must be called within a critical section.

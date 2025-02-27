@@ -9,12 +9,12 @@
   #include  "kernel.h"
 
 /* Constants */
-enum {
-  STATUS_FIRST_TIME  = 0,
-  STATUS_READY,
-  STATUS_BLOCKED,
-  STATUS_EXITED
-};
+// enum {
+//   STATUS_FIRST_TIME  = 0,
+//   STATUS_READY,
+//   STATUS_BLOCKED,
+//   STATUS_EXITED
+// };
 
 
 /* Prototypes */

@@ -9,9 +9,18 @@
 #include "scheduler.h"
 
 void lock_init(lock_t *l) {
+    l->state = UNLOCKED;
+    l->holder_id = -1;
+    l->blocked_queue = (pcb_t*)0x00;
 }
 
 void lock_acquire(lock_t *l) {
+    if (l->state == UNLOCKED) {
+        l->state = LOCKED;
+        l->holder_id = current_running->pid;
+    } else {
+        block(&l->blocked_queue);
+    }
 }
 
 void lock_release(lock_t *l) {
