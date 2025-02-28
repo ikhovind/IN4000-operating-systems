@@ -56,6 +56,8 @@ enum {
 
 /* The process control block is used for storing various information about
  * a thread or process
+ *  16 registers are pushed to stack in following order:
+ * [base] eax, ebx, ecx, edx, cs, ds, es, fs, gs, ss, esi, edi, ebp, eip, esp, eflags [top]
  */
 typedef struct pcb_t {
     /* Used when job is in the ready queue */
@@ -66,7 +68,7 @@ typedef struct pcb_t {
     uint32_t k_base_pointer;
     status_t status;
     process_type_t type;
-    uint32_t program_counter;
+    uint32_t instruction_pointer;
     uint32_t pid;
 } pcb_t;
 

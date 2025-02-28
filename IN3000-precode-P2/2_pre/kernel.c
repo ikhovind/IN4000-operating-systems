@@ -42,6 +42,95 @@ void _start(void) {
 
   rsprintf("Starting up kernel\n");
 
+  rsprintf("Initializing %d processes and %d threads\n", NUM_PROCS, NUM_THREADS);
+  for (int i = 0; i < NUM_TOTAL; i++) {
+    pcb_t *current_process = &pcb[i];
+
+    // catch exceptions at head and tail of queue
+    current_process->previous = (i>0) ? &pcb[i-1] : NULL;
+    current_process->next = (i<NUM_TOTAL-1) ? &pcb[i+1] : NULL;  
+
+    //only processes need a user stack
+    if (i < NUM_PROCS) {
+      // i+1 because the stack grows downwards so the bp needs to be at the top
+      uint32_t u_sp = STACK_MIN + (i+1) * STACK_SIZE;
+      current_process->base_pointer = u_sp;
+      current_process->stack_pointer = u_sp;
+    } else {
+      current_process->base_pointer = NULL;
+      current_process->stack_pointer = NULL;
+    }
+
+    // in memory, first, come all user stacks then all kernel stacks
+    uint32_t k_sp =  STACK_MIN + (NUM_PROCS+i+1) * STACK_SIZE;
+    current_process->k_base_pointer = k_sp;
+    current_process->k_stack_pointer = k_sp;
+
+    current_process->status = STATUS_FIRST_TIME;
+    // type will be hardcoded later
+    // instruction pointer has to be hardcoded below
+    current_process->pid = i;
+  } 
+
+  /* 
+  * set instruction pointer and type for processes and threads
+  */
+  pcb_t *current;
+
+  //init process1
+  *current = pcb[0];
+  current->type = PROCESS_USER_MODE;
+  current->instruction_pointer = 0x10000;
+
+  //init process2
+  *current = pcb[1];
+  current->type = PROCESS_USER_MODE;
+  current->instruction_pointer = 0x12000;
+
+  //init clock_thread
+  *current = pcb[2];
+  current->type = THREAD;
+  current->instruction_pointer = clock_thread;
+
+  //init thread2
+  *current = pcb[3];
+  current->type = THREAD;
+  current->instruction_pointer = thread2;
+  
+  //init thread3
+  *current = pcb[4];
+  current->type = THREAD;
+  current->instruction_pointer = thread3;
+
+  //init mcpi_thread0
+  *current = pcb[5];
+  current->type = THREAD;
+  current->instruction_pointer = mcpi_thread0;
+
+  //init mcpi_thread1
+  *current = pcb[6];
+  current->type = THREAD;
+  current->instruction_pointer = mcpi_thread1;
+
+  //init mcpi_thread2
+  *current = pcb[7];
+  current->type = THREAD;
+  current->instruction_pointer = mcpi_thread2;
+  
+  //init mcpi_thread3
+  *current = pcb[8];
+  current->type = THREAD;
+  current->instruction_pointer = mcpi_thread3;
+
+
+  /*
+  * Start first process
+  */
+  *current_running = pcb[0];
+  scheduler(); //TODO or dispatch or sth
+
+  //TODO: if status=STATUS_FIRST_TIME the stack is empty, so there are no saved registers!!
+
   while (1);
 }
 #endif
