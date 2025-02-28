@@ -4,6 +4,10 @@
 #ifndef SCHEDULER_H
   #define SCHEDULER_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Includes */
   #include  "common.h"
   #include  "kernel.h"
@@ -33,10 +37,16 @@
 /* Dispatch next process */
   void  dispatch(void);
 
+
 /* Set status = STATUS_EXITED and call scheduler_entry() which will remove the
  * job from the ready queue and pick next process to run.
  */
-  void  exit(void);
+#ifndef TESTING
+    void exit(void);
+#endif
+#ifdef TESTING
+    void testing_exit(void);
+#endif
 
 /* Remove current running from ready queue and insert it into 'q'.
  */
@@ -45,4 +55,8 @@
 /* Move first process in 'q' into the ready queue
  */
   void  unblock(pcb_t **q);
+
+#ifdef __cplusplus
+}
+#endif
 #endif

@@ -9,6 +9,18 @@
 
 /* Call scheduler to run the 'next' process */
 void yield(void) {
+    // saving the kernel stack
+    asm( "movl %%esp, %0" : "=rm" ( current_running->k_stack_pointer ) );
+    
+    // moving the thread to the back of the ready queue
+    pcb_t* last = current_running;
+    while (last->next != NULL) {
+        last = last->next;
+    }
+    last->next = current_running;
+    last->next->previous = last;
+    // then invoking the scheduler()
+    scheduler();
 }
 
 
@@ -17,11 +29,20 @@ void yield(void) {
  * picked process.
  */
 void scheduler(void) {
-    // current_running has to be saved by another function
+    // current_running has to be placed at the end of the ready queue
     // before this is called
-    pcb_t* old = current_running;
-    current_running = current_running->next;
-    old->next = NULL;
+    if (current_running->status == STATUS_FIRST_TIME) {
+        // TODO - set up the stack for the new process
+        asm( "movl $0, %%esp" : "=rm" ( current_running->k_stack_pointer ) );
+        dispatch();
+    }
+    else {
+        pcb_t* old = current_running;
+        current_running = current_running->next;
+        old->next = NULL;
+        current_running->previous = NULL;
+        dispatch();
+    }
 }
 
 /* dispatch() does not restore gpr's it just pops down the kernel_stack,
@@ -29,12 +50,26 @@ void scheduler(void) {
  * scheduler_entry, in entry.S).
  */
 void dispatch(void) {
+    #ifndef TESTING
+    asm( "pushl $0" : "=rm" ( current_running->program_counter ) );
+    asm( "retf" );
+    #endif
 }
 
 /* Remove the current_running process from the linked list so it
  * will not be scheduled in the future
  */
+#ifndef TESTING
 void exit(void) {
+#endif
+#ifdef TESTING
+void testing_exit(void) {
+#endif
+    pcb_t *old_running = current_running;
+    current_running->status = STATUS_EXITED;
+    current_running = current_running->next;
+
+    old_running->next = NULL;
 }
 
 
@@ -63,6 +98,13 @@ void block(pcb_t **q) {
  * last process.
  */
 void unblock(pcb_t **q) {
+    pcb_t* blocked_queue_head = *q;
+    pcb_t* last_ready = current_running;
+    while (last_ready->next != NULL) {
+        last_ready = last_ready->next;
+    }
+    last_ready->next = blocked_queue_head;
+    *q = blocked_queue_head->next;
+    blocked_queue_head->next = NULL;
+    blocked_queue_head->previous = last_ready;
 }
-
-

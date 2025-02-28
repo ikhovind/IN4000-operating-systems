@@ -24,4 +24,12 @@ void lock_acquire(lock_t *l) {
 }
 
 void lock_release(lock_t *l) {
+    if (l->blocked_queue == 0) {
+        l->state = UNLOCKED;
+        l->holder_id = -1;
+    } else {
+        l->holder_id = l->blocked_queue->pid;
+        // move the first element of the blocked queue to the ready queue
+        unblock(&l->blocked_queue);
+    }
 }
