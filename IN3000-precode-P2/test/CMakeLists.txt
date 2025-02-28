@@ -13,11 +13,6 @@ set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -m32")
 # Enable testing
 enable_testing()
 # Kernel build using the external Makefile
-add_custom_target(build_kernel
-  COMMAND make -C ../../2_pre
-  VERBATIM
-  COMMENT "Building kernel using external Makefile"
-)
 
 # Fetch GoogleTest
 include(FetchContent)
@@ -27,27 +22,38 @@ FetchContent_Declare(
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE  # Ensure the extracted files use the timestamp of extraction
 )
 
-set(OBJECT_FILES
-  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/lock.o
-  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/scheduler.o
-  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/util.o
-  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/print.o
+set(SOURCE_FILES
+  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/lock.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/util.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/print.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/kernel.c 
+  ${CMAKE_CURRENT_SOURCE_DIR}/../2_pre/scheduler.c
 )
 
 FetchContent_MakeAvailable(googletest)
-# Add the executable for the test
-add_executable(lock_test lock_test.cpp ../2_pre/kernel.c ${OBJECT_FILES})
 
-target_compile_definitions(lock_test PRIVATE TESTING)
+set(TEST_SOURCES
+    lock_test.cpp
+    scheduler_test.cpp
+    # Add more test files as needed
+)
 
+# Iterate over each test file, create an executable and register it
+foreach(test_source ${TEST_SOURCES})
+    # Get the filename without an extension to use as the target name
+    get_filename_component(test_name ${test_source} NAME_WE)
+    
+    # Add each test source file as an executable
+    add_executable(${test_name} ${test_source} ${SOURCE_FILES})
 
-set_target_properties(lock_test PROPERTIES C_STANDARD 99 COMPILE_OPTIONS "-m32" LINK_FLAGS "-m32")
+    target_compile_definitions(${test_name} PRIVATE TESTING)
+    #
+    #
+    set_target_properties(${test_name} PROPERTIES C_STANDARD 99 LINK_FLAGS "-m32")
 
-add_dependencies(lock_test build_kernel)
+    # Link the executable with gtest and any other necessary libraries
+    target_link_libraries(${test_name} gtest gtest_main)  # Add additional libraries if needed
 
-target_link_libraries(lock_test gtest gtest_main)
-# Link against GoogleTest
-# target_link_libraries(lock_test gtest gtest_main)
-
-# Add the test
-add_test(NAME LockTest COMMAND lock_test)
+    # Add each test as a separate test to CTest
+    add_test(NAME ${test_name} COMMAND ${test_name})
+endforeach()
