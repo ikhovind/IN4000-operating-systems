@@ -57,8 +57,8 @@ void _start(void) {
       current_process->base_pointer = u_sp;
       current_process->stack_pointer = u_sp;
     } else {
-      current_process->base_pointer = 0;
-      current_process->stack_pointer = 0;
+      current_process->base_pointer = NULL;
+      current_process->stack_pointer = NULL;
     }
 
     // in memory, first, come all user stacks then all kernel stacks
@@ -80,12 +80,12 @@ void _start(void) {
   //init process1
   *current = pcb[0];
   current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = (void*)0x10000;
+  current->instruction_pointer = 0x10000;
 
   //init process2
   *current = pcb[1];
   current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = (void*)0x12000;
+  current->instruction_pointer = 0x12000;
 
   //init clock_thread
   *current = pcb[2];
@@ -130,6 +130,7 @@ void _start(void) {
   scheduler(); //TODO or dispatch or sth
 
   //TODO: if status=STATUS_FIRST_TIME the stack is empty, so there are no saved registers!!
+  // does it mb not matter so i just need to fill them with crap 16 times?
 
   while (1);
 }
@@ -139,5 +140,19 @@ void _start(void) {
  * of executing the specified syscall.
  */
 void kernel_entry_helper(int fn) {
+  switch (fn)
+  {
+  case 0: // yield
+    scheduler_entry(); // gets arg from ke_arg in entry.S
+    break;
+
+  case 1: // exit
+    scheduler_entry();
+    break;
+
+  default:
+    rsprintf("Undefined syscall: %d", fn);
+    break;
+  }
 }
 
