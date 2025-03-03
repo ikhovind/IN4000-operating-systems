@@ -40,5 +40,11 @@ loop:
 # This function gets called to enter the scheduler,
 # saving registers before doing so.
 scheduler_entry:
-  # Fill in the blanks!
+  cmp $0, (ke_arg)
+  je yield
+  # Compare ke_arg with 1
+  cmp $1, (ke_arg)
+  # Jump to exit if equal
+  je exit
+
   jmp	scheduler_entry
