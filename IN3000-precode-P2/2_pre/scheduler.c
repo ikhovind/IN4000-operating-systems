@@ -6,6 +6,39 @@
 #include "scheduler.h"
 #include "util.h"
 
+void read_register(general_register_t reg, uint32_t* value) {
+    switch(reg) {
+        case EAX:
+            asm volatile ("movl %%EAX, %0" : "=r" (*value));
+            break;
+        case EBX:
+            asm volatile ("movl %%EBX, %0" : "=r" (*value));
+            break;
+        case ECX:
+            asm volatile ("movl %%ECX, %0" : "=r" (*value));
+            break;
+        case EDX:
+            asm volatile ("movl %%EDX, %0" : "=r" (*value));
+            break;
+    }
+}
+
+void write_register(general_register_t reg, uint32_t value) {
+    switch(reg) {
+        case EAX:
+            asm volatile ("movl %0, %%EAX" : : "r" (value));
+            break;
+        case EBX:
+            asm volatile ("movl %0, %%EBX" : : "r" (value));
+            break;
+        case ECX:
+            asm volatile ("movl %0, %%ECX" : : "r" (value));
+            break;
+        case EDX:
+            asm volatile ("movl %0, %%EDX" : : "r" (value));
+            break;
+    }
+}
 
 /* Call scheduler to run the 'next' process */
 void yield(void) {

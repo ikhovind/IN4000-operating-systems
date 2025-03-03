@@ -19,12 +19,23 @@ extern "C" {
 //   STATUS_BLOCKED,
 //   STATUS_EXITED
 // };
+//
+typedef enum {
+    EAX,
+    EBX,
+    ECX,
+    EDX
+} general_register_t;
 
 
 /* Prototypes */
 
 /* Calls scheduler to run the 'next' process */
   void  yield(void);
+
+  void read_register(general_register_t reg, uint32_t* value);
+
+  void write_register(general_register_t reg, uint32_t value);
 
 /* Save context and kernel stack, before calling scheduler (in entry.S) */
   void  scheduler_entry(void);
