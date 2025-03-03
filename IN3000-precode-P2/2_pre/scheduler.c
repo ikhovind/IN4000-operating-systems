@@ -51,7 +51,7 @@ void scheduler(void) {
  */
 void dispatch(void) {
     #ifndef TESTING
-    asm( "pushl $0" : "=rm" ( current_running->program_counter ) );
+    asm( "pushl $0" : "=rm" ( current_running->instruction_pointer ) );
     asm( "retf" );
     #endif
 }

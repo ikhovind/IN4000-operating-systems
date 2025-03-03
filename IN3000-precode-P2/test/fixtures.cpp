@@ -14,7 +14,7 @@ protected:
 
     void SetUp() override {
         // Initialize the common struct
-        thread1 = {
+        thread1 = (pcb_t){
             .next = 0,
             .previous = 0,
             .stack_pointer = 0x1A004,
@@ -23,7 +23,7 @@ protected:
             .k_base_pointer = 0,
             .status = STATUS_READY,
             .type = THREAD,
-            .program_counter = 0x100,
+            .instruction_pointer = (void*)0x100,
             .pid = 1,
         };
 
@@ -36,7 +36,7 @@ protected:
             .k_base_pointer = 0,
             .status = STATUS_READY,
             .type = THREAD,
-            .program_counter = 0x200,
+            .instruction_pointer = (void*)0x200,
             .pid = 2,
     };
 
@@ -49,7 +49,7 @@ protected:
         .k_base_pointer = 0,
         .status = STATUS_FIRST_TIME,
         .type = THREAD,
-        .program_counter = 0x300,
+        .instruction_pointer = (void*)0x300,
         .pid = 3,
     };
 

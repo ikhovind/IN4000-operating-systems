@@ -57,8 +57,8 @@ void _start(void) {
       current_process->base_pointer = u_sp;
       current_process->stack_pointer = u_sp;
     } else {
-      current_process->base_pointer = NULL;
-      current_process->stack_pointer = NULL;
+      current_process->base_pointer = 0;
+      current_process->stack_pointer = 0;
     }
 
     // in memory, first, come all user stacks then all kernel stacks
@@ -80,12 +80,12 @@ void _start(void) {
   //init process1
   *current = pcb[0];
   current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = 0x10000;
+  current->instruction_pointer = (void*)0x10000;
 
   //init process2
   *current = pcb[1];
   current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = 0x12000;
+  current->instruction_pointer = (void*)0x12000;
 
   //init clock_thread
   *current = pcb[2];

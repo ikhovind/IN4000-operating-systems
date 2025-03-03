@@ -68,7 +68,7 @@ typedef struct pcb_t {
     uint32_t k_base_pointer;
     status_t status;
     process_type_t type;
-    uint32_t instruction_pointer;
+    void* instruction_pointer;
     uint32_t pid;
 } pcb_t;
 
