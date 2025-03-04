@@ -24,7 +24,9 @@ typedef enum {
     EAX,
     EBX,
     ECX,
-    EDX
+    EDX,
+    ESP,
+    EBP,
 } general_register_t;
 
 

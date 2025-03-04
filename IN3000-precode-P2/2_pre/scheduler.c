@@ -20,10 +20,17 @@ void read_register(general_register_t reg, uint32_t* value) {
         case EDX:
             asm volatile ("movl %%EDX, %0" : "=r" (*value));
             break;
+        case EBP:
+            asm volatile ("movl %%EBP, %0" : "=r" (*value));
+            break;
+        case ESP:
+            asm volatile ("movl %%ESP, %0" : "=r" (*value));
+            break;
     }
 }
 
 void write_register(general_register_t reg, uint32_t value) {
+    fprintf(stderr, "writing to register %d\n", reg);
     switch(reg) {
         case EAX:
             asm volatile ("movl %0, %%EAX" : : "r" (value));
@@ -37,14 +44,20 @@ void write_register(general_register_t reg, uint32_t value) {
         case EDX:
             asm volatile ("movl %0, %%EDX" : : "r" (value));
             break;
+        case EBP:
+            asm volatile ("movl %0, %%EBP" : : "r" (value));
+            break;
+        case ESP:
+            asm volatile ("movl %0, %%ESP" : : "r" (value));
+            break;
     }
 }
 
 /* Call scheduler to run the 'next' process */
 void yield(void) {
     // saving the kernel stack
-    asm( "movl %%esp, %0" : "=rm" ( current_running->k_stack_pointer ) );
-    
+    read_register(ESP, &current_running->k_stack_pointer);
+
     // moving the thread to the back of the ready queue
     pcb_t* last = current_running;
     while (last->next != NULL) {
@@ -57,6 +70,36 @@ void yield(void) {
 }
 
 
+void rotate_round_robin(void) {
+    pcb_t* old = current_running;
+    current_running = current_running->next;
+    old->next = NULL;
+    current_running->previous = NULL;
+
+    pcb_t* last = current_running;
+    while (last->next != NULL) {
+        last = last->next;
+    }
+
+    last->next = old;
+    old->previous = last;
+}
+
+void remove_first_element(void) {
+    pcb_t* old = current_running;
+    current_running = current_running->next;
+    old->next = NULL;
+    current_running->previous = NULL;
+}
+
+void set_all_as_ready(void) {
+    pcb_t* proc = current_running;
+    while (proc->next != NULL) {
+        proc->status = STATUS_READY;
+        proc = proc->next;
+    }
+}
+
 /* The scheduler picks the next job to run, and removes blocked and exited
  * processes from the ready queue, before it calls dispatch to start the
  * picked process.
@@ -64,18 +107,21 @@ void yield(void) {
 void scheduler(void) {
     // current_running has to be placed at the end of the ready queue
     // before this is called
-    if (current_running->status == STATUS_FIRST_TIME) {
-        // TODO - set up the stack for the new process
-        asm( "movl $0, %%esp" : "=rm" ( current_running->k_stack_pointer ) );
-        dispatch();
+    //
+    switch (current_running->status) {
+        case STATUS_FIRST_TIME:
+            set_all_as_ready();
+            break;
+        case STATUS_READY: // do nothing
+            rotate_round_robin();
+            break;
+        case STATUS_BLOCKED:
+            remove_first_element();
+            break;
+        case STATUS_EXITED:
+            remove_first_element();
     }
-    else {
-        pcb_t* old = current_running;
-        current_running = current_running->next;
-        old->next = NULL;
-        current_running->previous = NULL;
-        dispatch();
-    }
+    dispatch();
 }
 
 /* dispatch() does not restore gpr's it just pops down the kernel_stack,
@@ -83,9 +129,18 @@ void scheduler(void) {
  * scheduler_entry, in entry.S).
  */
 void dispatch(void) {
+    // restore stack
+    if (current_running->type == THREAD) {
+        write_register( EBP, current_running->k_base_pointer );
+        write_register( ESP, current_running->k_stack_pointer );
+    }
+    else {
+        write_register( EBP, current_running->base_pointer );
+        write_register( ESP, current_running->stack_pointer );
+    }
     #ifndef TESTING
     asm( "pushl $0" : "=rm" ( current_running->instruction_pointer ) );
-    asm( "retf" );
+    asm( "ret" );
     #endif
 }
 
@@ -98,11 +153,8 @@ void exit(void) {
 #ifdef TESTING
 void testing_exit(void) {
 #endif
-    pcb_t *old_running = current_running;
     current_running->status = STATUS_EXITED;
-    current_running = current_running->next;
-
-    old_running->next = NULL;
+    scheduler();
 }
 
 
@@ -138,6 +190,7 @@ void unblock(pcb_t **q) {
     }
     last_ready->next = blocked_queue_head;
     *q = blocked_queue_head->next;
+    // blocked_queue_head is the unblocked thread
     blocked_queue_head->next = NULL;
     blocked_queue_head->previous = last_ready;
 }
