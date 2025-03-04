@@ -138,9 +138,33 @@ void _start(void) {
 
 /* Helper function for kernel_entry, in entry.S. Does the actual work
  * of executing the specified syscall.
+ * Also switches from user to kernel stack.
  */
 void kernel_entry_helper(int fn) {
-  switch (fn)
+  /*
+  User stack rn:
+  [base]
+  possibly bullshit done by the process
+  syscall arg
+  ip where process resumes (by call to entrypoint)
+  AGAIN SYSCALL ARG?? -> can I safely eliminate this? idk, this is where the function looks for its argument i think O.o
+  ip to "call kernel_entry_helper" -> process resumes from here, will return "upwards" when continuing
+  */
+
+  // save process instruction pointer to pcb
+  __asm__ volatile ("mov (%%esp), %0" : "=r" (current_running->instruction_pointer));
+  // NOTE: might have to be 4(%%esp)!!
+  
+  // save user stack pointers to pcb
+  __asm__ volatile ("mov %%esp, %0" : "=r" (current_running->stack_pointer));
+  __asm__ volatile ("mov %%ebp, %0" : "=r" (current_running->base_pointer));
+
+  // change stack registers to point to kernel stack as mentioned in pcb
+  // ?? does this mess with the execution of this c program? feels illegal
+  __asm__ volatile ("mov %0, %%esp" :: "r" (current_running->k_stack_pointer));
+  __asm__ volatile ("mov %0, %%ebp" :: "r" (current_running->k_base_pointer));
+
+  switch (fn) // face problem here because variable is not on stack anymore? (because stack change to kernel)
   {
   case 0: // yield
     scheduler_entry(); // gets arg from ke_arg in entry.S

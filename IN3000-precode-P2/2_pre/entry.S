@@ -23,7 +23,7 @@
 #
 ke_scratch:
   .long	0
-ke_arg:
+ke_arg: // syscall arg to be used by scheduler entry
   .long	0
 kernel_entry:
   # Save eax
@@ -34,8 +34,24 @@ kernel_entry:
   movl	%eax, (ke_arg)
 
   # Now it's up to you!
-loop:
-  jmp		loop
+
+  # SWITCH THE KERNEL STACK EARLY
+  # -> read up on accessing struct elements in asm in faq2
+  # switching back to user stack happens in scheduler
+
+  # switch to kernel stack will happen in kernel_entry_helper
+  # that means the ad
+
+  # Push syscall argument to user stack
+  pushl %eax 
+
+  # Call kernel_entry_helper of kernel.c
+  call kernel_entry_helper
+
+  # Clean argument from stack
+  add %esp, $4
+  ret
+
 
 # This function gets called to enter the scheduler,
 # saving registers before doing so.
