@@ -44,27 +44,34 @@ void _start(void) {
 
   rsprintf("Initializing %d processes and %d threads\n", NUM_PROCS, NUM_THREADS);
   for (int i = 0; i < NUM_TOTAL; i++) {
+    rsprintf("Marker A in Iteration %d \n", i);
     pcb_t *current_process = &pcb[i];
 
     // catch exceptions at head and tail of queue
     current_process->previous = (i>0) ? &pcb[i-1] : NULL;
+    rsprintf("Marker B in Iteration %d \n", i);
     current_process->next = (i<NUM_TOTAL-1) ? &pcb[i+1] : NULL;  
+    rsprintf("Marker C in Iteration %d \n", i);
 
     //only processes need a user stack
     if (i < NUM_PROCS) {
+    rsprintf("Marker D in Iteration %d \n", i);
       // i+1 because the stack grows downwards so the bp needs to be at the top
       uint32_t u_sp = STACK_MIN + (i+1) * STACK_SIZE;
       current_process->base_pointer = u_sp;
       current_process->stack_pointer = u_sp;
     } else {
+    rsprintf("Marker D2 in Iteration %d \n", i);
       current_process->base_pointer = 0;
       current_process->stack_pointer = 0;
     }
+    rsprintf("Marker E in Iteration %d \n", i);
 
     // in memory, first, come all user stacks then all kernel stacks
     uint32_t k_sp =  STACK_MIN + (NUM_PROCS+i+1) * STACK_SIZE;
     current_process->k_base_pointer = k_sp;
     current_process->k_stack_pointer = k_sp;
+    rsprintf("Marker F in Iteration %d \n", i);
 
     current_process->status = STATUS_FIRST_TIME;
     // type will be hardcoded later
@@ -78,46 +85,55 @@ void _start(void) {
   pcb_t *current;
 
   //init process1
+  rsprintf("Initializing process1... \n");
   current = &pcb[0];
   current->type = PROCESS_USER_MODE;
   current->instruction_pointer = (void*) 0x10000;
 
   //init process2
+  rsprintf("Initializing process2... \n");
   current = &pcb[1];
   current->type = PROCESS_USER_MODE;
   current->instruction_pointer = (void*) 0x12000;
 
   //init clock_thread
+  rsprintf("Initializing clockthread... \n");
   current = &pcb[2];
   current->type = THREAD;
   current->instruction_pointer = clock_thread;
 
   //init thread2
+  rsprintf("Initializing thread2... \n");
   current = &pcb[3];
   current->type = THREAD;
   current->instruction_pointer = thread2;
   
   //init thread3
+  rsprintf("Initializing thread3... \n");
   current = &pcb[4];
   current->type = THREAD;
   current->instruction_pointer = thread3;
 
   //init mcpi_thread0
+  rsprintf("Initializing mcpi_thread0... \n");
   current = &pcb[5];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread0;
 
   //init mcpi_thread1
+  rsprintf("Initializing mcpi_thread1... \n");
   current = &pcb[6];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread1;
 
   //init mcpi_thread2
+  rsprintf("Initializing mcpi_thread2... \n");
   current = &pcb[7];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread2;
   
   //init mcpi_thread3
+  rsprintf("Initializing mcpi_thread3... \n");
   current = &pcb[8];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread3;
@@ -126,7 +142,8 @@ void _start(void) {
   /*
   * Start first process
   */
-  *current_running = pcb[0];
+  current_running = &pcb[0];
+  rsprintf("Calling scheduler the first time \n");
   scheduler(); //TODO or dispatch or sth
 
   //TODO: if status=STATUS_FIRST_TIME the stack is empty, so there are no saved registers!!

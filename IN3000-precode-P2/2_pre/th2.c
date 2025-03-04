@@ -24,6 +24,7 @@ lock_t l;
 static void print_counter(int thread, int status);
 
 void thread2(void) {
+  rsprintf("thread2 launched \n");
   int tmp, i;
 
   /* This thread initializes the lock, the other thread waits for init to
@@ -70,6 +71,7 @@ void thread2(void) {
 }
 
 void thread3(void) {
+  rsprintf("thread2 launched \n");
   int tmp, i;
 
   /* Wait until thread2 initializes the lock */

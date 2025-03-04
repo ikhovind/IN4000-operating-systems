@@ -102,17 +102,22 @@ void scheduler(void) {
     //
     switch (current_running->status) {
         case STATUS_FIRST_TIME:
+            rsprintf("Scheduler entering case first time \n");
             set_all_as_ready();
             break;
         case STATUS_READY: // do nothing
+            rsprintf("Scheduler entering case ready \n");
             rotate_round_robin();
             break;
         case STATUS_BLOCKED:
+            rsprintf("Scheduler entering case blocked \n");
             remove_first_element();
             break;
         case STATUS_EXITED:
+            rsprintf("Scheduler entering case exited \n");
             remove_first_element();
     }
+    rsprintf("Scheduler calls dispatch()");
     dispatch();
 }
 
@@ -130,9 +135,11 @@ void dispatch(void) {
         write_register( EBP, current_running->base_pointer );
         write_register( ESP, current_running->stack_pointer );
     }
+    rsprintf("Hello :) \n");
     #ifndef TESTING
-    asm( "pushl $0" : "=rm" ( current_running->instruction_pointer ) );
-    asm( "ret" );
+    __asm__ volatile( "jmp *%0" :: "r" (current_running->instruction_pointer) );
+    //__asm__ volatile( "pushl %0" : "=rm" ( current_running->instruction_pointer ) );
+    //__asm__ volatile( "ret" );
     #endif
 }
 
