@@ -30,7 +30,6 @@ void read_register(general_register_t reg, uint32_t* value) {
 }
 
 void write_register(general_register_t reg, uint32_t value) {
-    fprintf(stderr, "writing to register %d\n", reg);
     switch(reg) {
         case EAX:
             asm volatile ("movl %0, %%EAX" : : "r" (value));
