@@ -57,8 +57,8 @@ void _start(void) {
       current_process->base_pointer = u_sp;
       current_process->stack_pointer = u_sp;
     } else {
-      current_process->base_pointer = NULL;
-      current_process->stack_pointer = NULL;
+      current_process->base_pointer = 0;
+      current_process->stack_pointer = 0;
     }
 
     // in memory, first, come all user stacks then all kernel stacks
@@ -78,47 +78,47 @@ void _start(void) {
   pcb_t *current;
 
   //init process1
-  *current = pcb[0];
+  current = &pcb[0];
   current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = 0x10000;
+  current->instruction_pointer = (void*) 0x10000;
 
   //init process2
-  *current = pcb[1];
+  current = &pcb[1];
   current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = 0x12000;
+  current->instruction_pointer = (void*) 0x12000;
 
   //init clock_thread
-  *current = pcb[2];
+  current = &pcb[2];
   current->type = THREAD;
   current->instruction_pointer = clock_thread;
 
   //init thread2
-  *current = pcb[3];
+  current = &pcb[3];
   current->type = THREAD;
   current->instruction_pointer = thread2;
   
   //init thread3
-  *current = pcb[4];
+  current = &pcb[4];
   current->type = THREAD;
   current->instruction_pointer = thread3;
 
   //init mcpi_thread0
-  *current = pcb[5];
+  current = &pcb[5];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread0;
 
   //init mcpi_thread1
-  *current = pcb[6];
+  current = &pcb[6];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread1;
 
   //init mcpi_thread2
-  *current = pcb[7];
+  current = &pcb[7];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread2;
   
   //init mcpi_thread3
-  *current = pcb[8];
+  current = &pcb[8];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread3;
 

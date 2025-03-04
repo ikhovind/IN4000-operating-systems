@@ -49,7 +49,7 @@ kernel_entry:
   call kernel_entry_helper
 
   # Clean argument from stack
-  add %esp, $4
+  add $4, %esp
   ret
 
 
