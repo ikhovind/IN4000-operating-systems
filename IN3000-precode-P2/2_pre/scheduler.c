@@ -57,13 +57,6 @@ void yield(void) {
     // saving the kernel stack
     read_register(ESP, &current_running->k_stack_pointer);
 
-    // moving the thread to the back of the ready queue
-    pcb_t* last = current_running;
-    while (last->next != NULL) {
-        last = last->next;
-    }
-    last->next = current_running;
-    last->next->previous = last;
     // then invoking the scheduler()
     scheduler();
 }
