@@ -20,6 +20,7 @@ void lock_acquire(lock_t *l) {
         l->holder_id = current_running->pid;
     } else {
         block(&l->blocked_queue);
+        yield();
     }
 }
 

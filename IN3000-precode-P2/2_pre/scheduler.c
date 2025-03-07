@@ -54,8 +54,44 @@ void write_register(general_register_t reg, uint32_t value) {
 
 /* Call scheduler to run the 'next' process */
 void yield(void) {
-    // saving the kernel stack
-    read_register(ESP, &current_running->k_stack_pointer);
+    switch (current_running->type) {
+        case THREAD:
+            // Move instruction pointer pushed by function call to pcb struct
+            __asm__ volatile (
+                "movl (%%esp), %0\n\t" //TODO: is this really the last element??!!
+                : "=r" (current_running->instruction_pointer)
+            );
+
+            /**
+             * Registers pushed onto stack:
+             * 1. EAX
+             * 2. ECX
+             * 3. EDX
+             * 4. EBX
+             * 5. ESP (original value before pusha)
+             * 6. EBP
+             * 7. ESI
+             * 8. EDI
+             */
+            __asm volatile (
+                "pusha"
+            );
+
+            __asm__ volatile (
+                "push %%ds\n\t"
+                "push %%es\n\t"
+                "push %%fs\n\t"
+                "push %%gs\n\t"
+                "push %%ss\n\t"
+                :
+                :
+                : "memory"  // ChatGPT: tells compiler memory (stack) 
+                            // will be changed during execution
+            );
+
+            read_register(EBP, &current_running->k_base_pointer);
+            read_register(ESP, &current_running->k_stack_pointer);
+    }
 
     // then invoking the scheduler()
     scheduler();
@@ -69,7 +105,7 @@ void rotate_round_robin(void) {
     current_running->previous = NULL;
 
     pcb_t* last = current_running;
-    while (last->next != NULL) {
+    while (last->next != NULL && last->next->type == THREAD) {
         last = last->next;
     }
 
@@ -126,21 +162,34 @@ void scheduler(void) {
  * scheduler_entry, in entry.S).
  */
 void dispatch(void) {
-    // restore stack
     if (current_running->type == THREAD) {
+        // Restore stack
         write_register( EBP, current_running->k_base_pointer );
         write_register( ESP, current_running->k_stack_pointer );
+
+        // Restore segment registers
+        __asm__ volatile (
+            "pop %%ss\n\t"
+            "pop %%gs\n\t"
+            "pop %%fs\n\t"
+            "pop %%es\n\t"
+            "pop %%ds\n\t"
+            :
+            :
+            : "memory"
+        );
+
+        // Restore all other registers
+        __asm__ volatile (
+            "popa"
+        );
     }
     else {
         write_register( EBP, current_running->base_pointer );
         write_register( ESP, current_running->stack_pointer );
     }
-    rsprintf("Hello :) \n");
-    #ifndef TESTING
+
     __asm__ volatile( "jmp *%0" :: "r" (current_running->instruction_pointer) );
-    //__asm__ volatile( "pushl %0" : "=rm" ( current_running->instruction_pointer ) );
-    //__asm__ volatile( "ret" );
-    #endif
 }
 
 /* Remove the current_running process from the linked list so it
@@ -174,7 +223,6 @@ void block(pcb_t **q) {
         last->next = current_running;
         current_running->previous = last;
     }
-    scheduler();
 }
 
 /* Must be called within a critical section.
