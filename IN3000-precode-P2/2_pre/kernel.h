@@ -19,8 +19,7 @@
 #define ENTRY_POINT ((void (**)()) 0xf00)
 
 typedef enum {
-    PROCESS_USER_MODE,
-    PROCESS_KERNEL_MODE,
+    PROCESS,
     THREAD,
 } process_type_t;
 
@@ -36,8 +35,8 @@ enum {
     /* Number of threads and processes initially started by the kernel. Change
      * this when adding to or removing elements from the start_addr array.
      */
-    NUM_THREADS    = 7,
-    NUM_PROCS    = 2,
+    NUM_THREADS    = 2,
+    NUM_PROCS    = 7,
     NUM_TOTAL    = (NUM_PROCS + NUM_THREADS),
 
     SYSCALL_YIELD  = 0,

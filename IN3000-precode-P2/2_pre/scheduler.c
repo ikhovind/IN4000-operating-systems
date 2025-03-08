@@ -104,7 +104,7 @@ void scheduler(void) {
 void dispatch(void) {
     if (current_running->status == STATUS_FIRST_TIME) {
         current_running->status = STATUS_READY;
-        if (current_running->type != THREAD) {
+        if (current_running->type == PROCESS) {
             asm volatile (
                 "movl %0, %%esp\n\t"
                 "movl %1, %%ebp\n\t"
@@ -113,8 +113,16 @@ void dispatch(void) {
                 : "memory"
             );
         }
+        else {
+            asm volatile (
+                "movl %0, %%esp\n\t"
+                "movl %1, %%ebp\n\t"
+                :
+                : "r" (current_running->k_stack_pointer), "r" (current_running->k_base_pointer)
+                : "memory"
+            );
+        }
     }
-
     else {
     // Restore the stack from PCB
         asm volatile (

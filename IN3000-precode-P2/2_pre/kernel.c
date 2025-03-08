@@ -78,19 +78,13 @@ void _start(void) {
   //init process1
   rsprintf("Initializing process1... \n");
   current = &pcb[0];
-  current->type = PROCESS_USER_MODE;
+  current->type = PROCESS;
   current->instruction_pointer = (void*) 0x10000;
-  current->k_base_pointer = 0x12000;
-  current->k_stack_pointer = 0x12000;
-  current->base_pointer = 0x14000;
-  current->stack_pointer = 0x14000;
-
-  current->next = &pcb[1];
-
+  //
   //init process2
   rsprintf("Initializing process2... \n");
   current = &pcb[1];
-  current->type = PROCESS_USER_MODE;
+  current->type = PROCESS;
   current->instruction_pointer = (void*) 0x12000;
 
   //init clock_thread
@@ -98,38 +92,37 @@ void _start(void) {
   current = &pcb[2];
   current->type = THREAD;
   current->instruction_pointer = clock_thread;
-  current->code_segment = 0;
 
   //init thread2
   rsprintf("Initializing thread2... \n");
   current = &pcb[3];
   current->type = THREAD;
   current->instruction_pointer = thread2;
-  
+  //
   //init thread3
   rsprintf("Initializing thread3... \n");
   current = &pcb[4];
   current->type = THREAD;
   current->instruction_pointer = thread3;
-  
+
   //init mcpi_thread0
   rsprintf("Initializing mcpi_thread0... \n");
   current = &pcb[5];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread0;
-  
+
   //init mcpi_thread1
   rsprintf("Initializing mcpi_thread1... \n");
   current = &pcb[6];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread1;
-  
+
   //init mcpi_thread2
   rsprintf("Initializing mcpi_thread2... \n");
   current = &pcb[7];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread2;
-  
+
   //init mcpi_thread3
   rsprintf("Initializing mcpi_thread3... \n");
   current = &pcb[8];
