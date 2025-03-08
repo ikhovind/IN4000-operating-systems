@@ -85,64 +85,66 @@ void _start(void) {
   pcb_t *current;
 
   //init process1
-  rsprintf("Initializing process1... \n");
-  current = &pcb[0];
-  current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = (void*) 0x10000;
+  // rsprintf("Initializing process1... \n");
+  // current = &pcb[0];
+  // current->type = PROCESS_USER_MODE;
+  // current->instruction_pointer = (void*) 0x10000;
 
   //init process2
-  rsprintf("Initializing process2... \n");
-  current = &pcb[1];
-  current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = (void*) 0x12000;
+  // rsprintf("Initializing process2... \n");
+  // current = &pcb[1];
+  // current->type = PROCESS_USER_MODE;
+  // current->instruction_pointer = (void*) 0x12000;
 
   //init clock_thread
   rsprintf("Initializing clockthread... \n");
-  current = &pcb[2];
+  current = &pcb[0];
   current->type = THREAD;
   current->instruction_pointer = clock_thread;
 
   //init thread2
-  rsprintf("Initializing thread2... \n");
-  current = &pcb[3];
-  current->type = THREAD;
-  current->instruction_pointer = thread2;
-  
-  //init thread3
-  rsprintf("Initializing thread3... \n");
-  current = &pcb[4];
-  current->type = THREAD;
-  current->instruction_pointer = thread3;
-
-  //init mcpi_thread0
-  rsprintf("Initializing mcpi_thread0... \n");
-  current = &pcb[5];
-  current->type = THREAD;
-  current->instruction_pointer = mcpi_thread0;
-
-  //init mcpi_thread1
-  rsprintf("Initializing mcpi_thread1... \n");
-  current = &pcb[6];
-  current->type = THREAD;
-  current->instruction_pointer = mcpi_thread1;
-
-  //init mcpi_thread2
-  rsprintf("Initializing mcpi_thread2... \n");
-  current = &pcb[7];
-  current->type = THREAD;
-  current->instruction_pointer = mcpi_thread2;
-  
-  //init mcpi_thread3
-  rsprintf("Initializing mcpi_thread3... \n");
-  current = &pcb[8];
-  current->type = THREAD;
-  current->instruction_pointer = mcpi_thread3;
+  // rsprintf("Initializing thread2... \n");
+  // current = &pcb[3];
+  // current->type = THREAD;
+  // current->instruction_pointer = thread2;
+  // 
+  // //init thread3
+  // rsprintf("Initializing thread3... \n");
+  // current = &pcb[4];
+  // current->type = THREAD;
+  // current->instruction_pointer = thread3;
+  //
+  // //init mcpi_thread0
+  // rsprintf("Initializing mcpi_thread0... \n");
+  // current = &pcb[5];
+  // current->type = THREAD;
+  // current->instruction_pointer = mcpi_thread0;
+  //
+  // //init mcpi_thread1
+  // rsprintf("Initializing mcpi_thread1... \n");
+  // current = &pcb[6];
+  // current->type = THREAD;
+  // current->instruction_pointer = mcpi_thread1;
+  //
+  // //init mcpi_thread2
+  // rsprintf("Initializing mcpi_thread2... \n");
+  // current = &pcb[7];
+  // current->type = THREAD;
+  // current->instruction_pointer = mcpi_thread2;
+  // 
+  // //init mcpi_thread3
+  // rsprintf("Initializing mcpi_thread3... \n");
+  // current = &pcb[8];
+  // current->type = THREAD;
+  // current->instruction_pointer = mcpi_thread3;
 
 
   /*
   * Start first process
   */
-  current_running = &pcb[2];
+  current_running = &pcb[0];
+  rsprintf("kernel stack pointer at start is: %x\n", current_running->k_stack_pointer);
+  rsprintf("kernel base pointer at start is: %x\n", current_running->k_base_pointer);
   rsprintf("Calling scheduler the first time \n");
   scheduler(); //TODO or dispatch or sth
 
