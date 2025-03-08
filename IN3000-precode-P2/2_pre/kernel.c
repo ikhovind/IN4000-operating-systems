@@ -106,29 +106,29 @@ void _start(void) {
   current->type = THREAD;
   current->instruction_pointer = thread3;
   
-  // //init mcpi_thread0
-  // rsprintf("Initializing mcpi_thread0... \n");
-  // current = &pcb[5];
-  // current->type = THREAD;
-  // current->instruction_pointer = mcpi_thread0;
-  //
-  // //init mcpi_thread1
-  // rsprintf("Initializing mcpi_thread1... \n");
-  // current = &pcb[6];
-  // current->type = THREAD;
-  // current->instruction_pointer = mcpi_thread1;
-  //
-  // //init mcpi_thread2
-  // rsprintf("Initializing mcpi_thread2... \n");
-  // current = &pcb[7];
-  // current->type = THREAD;
-  // current->instruction_pointer = mcpi_thread2;
-  // 
-  // //init mcpi_thread3
-  // rsprintf("Initializing mcpi_thread3... \n");
-  // current = &pcb[8];
-  // current->type = THREAD;
-  // current->instruction_pointer = mcpi_thread3;
+  //init mcpi_thread0
+  rsprintf("Initializing mcpi_thread0... \n");
+  current = &pcb[3];
+  current->type = THREAD;
+  current->instruction_pointer = mcpi_thread0;
+  
+  //init mcpi_thread1
+  rsprintf("Initializing mcpi_thread1... \n");
+  current = &pcb[4];
+  current->type = THREAD;
+  current->instruction_pointer = mcpi_thread1;
+  
+  //init mcpi_thread2
+  rsprintf("Initializing mcpi_thread2... \n");
+  current = &pcb[5];
+  current->type = THREAD;
+  current->instruction_pointer = mcpi_thread2;
+  
+  //init mcpi_thread3
+  rsprintf("Initializing mcpi_thread3... \n");
+  current = &pcb[6];
+  current->type = THREAD;
+  current->instruction_pointer = mcpi_thread3;
 
 
   /*

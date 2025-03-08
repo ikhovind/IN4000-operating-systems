@@ -36,7 +36,7 @@ enum {
     /* Number of threads and processes initially started by the kernel. Change
      * this when adding to or removing elements from the start_addr array.
      */
-    NUM_THREADS    = 3,
+    NUM_THREADS    = 7,
     NUM_PROCS    = 0,
     NUM_TOTAL    = (NUM_PROCS + NUM_THREADS),
 
