@@ -52,6 +52,15 @@ void rotate_round_robin(void) {
     // Move the first node to the last
     curr->next = current_running;
     curr = curr->next;
+    // Rotate the list by k nodes
+    pcb_t *curr = current_running;
+    while (curr->next != NULL) {
+        curr = curr->next;
+    }
+
+    // Move the first node to the last
+    curr->next = current_running;
+    curr = curr->next;
     current_running = current_running->next;
     curr->next = NULL;
 }
@@ -63,6 +72,7 @@ void remove_first_element(void) {
     current_running->previous = NULL;
 }
 
+void set_first_as_ready(void) {
 void set_first_as_ready(void) {
     pcb_t* proc = current_running;
     while (proc->next != NULL) {

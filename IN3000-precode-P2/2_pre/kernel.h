@@ -36,8 +36,8 @@ enum {
     /* Number of threads and processes initially started by the kernel. Change
      * this when adding to or removing elements from the start_addr array.
      */
-    NUM_THREADS    = 7,
-    NUM_PROCS    = 2,
+    NUM_THREADS    = 1,
+    NUM_PROCS    = 0,
     NUM_TOTAL    = (NUM_PROCS + NUM_THREADS),
 
     SYSCALL_YIELD  = 0,
@@ -69,6 +69,7 @@ typedef struct pcb_t {
     status_t status;
     process_type_t type;
     void* instruction_pointer;
+    uint16_t code_segment;
     uint32_t pid;
 } pcb_t;
 

@@ -152,6 +152,9 @@ void _start(void) {
   current_running = &pcb[0];
   rsprintf("kernel stack pointer at start is: %x\n", current_running->k_stack_pointer);
   rsprintf("kernel base pointer at start is: %x\n", current_running->k_base_pointer);
+  current_running = &pcb[0];
+  rsprintf("kernel stack pointer at start is: %x\n", current_running->k_stack_pointer);
+  rsprintf("kernel base pointer at start is: %x\n", current_running->k_base_pointer);
   rsprintf("Calling scheduler the first time \n");
   scheduler(); //TODO or dispatch or sth
 
