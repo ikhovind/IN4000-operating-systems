@@ -6,111 +6,54 @@
 #include "scheduler.h"
 #include "util.h"
 
-void read_register(general_register_t reg, uint32_t* value) {
-    switch(reg) {
-        case EAX:
-            asm volatile ("movl %%EAX, %0" : "=r" (*value));
-            break;
-        case EBX:
-            asm volatile ("movl %%EBX, %0" : "=r" (*value));
-            break;
-        case ECX:
-            asm volatile ("movl %%ECX, %0" : "=r" (*value));
-            break;
-        case EDX:
-            asm volatile ("movl %%EDX, %0" : "=r" (*value));
-            break;
-        case EBP:
-            asm volatile ("movl %%EBP, %0" : "=r" (*value));
-            break;
-        case ESP:
-            asm volatile ("movl %%ESP, %0" : "=r" (*value));
-            break;
-    }
-}
-
-void write_register(general_register_t reg, uint32_t value) {
-    switch(reg) {
-        case EAX:
-            asm volatile ("movl %0, %%EAX" : : "r" (value));
-            break;
-        case EBX:
-            asm volatile ("movl %0, %%EBX" : : "r" (value));
-            break;
-        case ECX:
-            asm volatile ("movl %0, %%ECX" : : "r" (value));
-            break;
-        case EDX:
-            asm volatile ("movl %0, %%EDX" : : "r" (value));
-            break;
-        case EBP:
-            asm volatile ("movl %0, %%EBP" : : "r" (value));
-            break;
-        case ESP:
-            asm volatile ("movl %0, %%ESP" : : "r" (value));
-            break;
-    }
-}
-
 /* Call scheduler to run the 'next' process */
 void yield(void) {
-    switch (current_running->type) {
-        case THREAD:
-            // Move instruction pointer pushed by function call to pcb struct
-            __asm__ volatile (
-                "movl (%%esp), %0\n\t" //TODO: is this really the last element??!!
-                : "=r" (current_running->instruction_pointer)
-            );
+    asm volatile (
+        "pusha\n\t"          // Push all general-purpose registers onto the stack
+        "movl $1f, %0\n\t"   // Save the return address, marked by label, into the PCB
+        : "=r" (current_running->instruction_pointer)
+        :
+        : "memory"
+    );
+    // Save stack
+    asm volatile (
+        "movl %%esp, %0\n\t"
+        "movl %%ebp, %1\n\t"
+        : "=r" (current_running->k_stack_pointer), "=r" (current_running->k_base_pointer)
+        :
+        : "memory"
+    );
 
-            /**
-             * Registers pushed onto stack:
-             * 1. EAX
-             * 2. ECX
-             * 3. EDX
-             * 4. EBX
-             * 5. ESP (original value before pusha)
-             * 6. EBP
-             * 7. ESI
-             * 8. EDI
-             */
-            __asm volatile (
-                "pusha"
-            );
-
-            __asm__ volatile (
-                "push %%ds\n\t"
-                "push %%es\n\t"
-                "push %%fs\n\t"
-                "push %%gs\n\t"
-                "push %%ss\n\t"
-                :
-                :
-                : "memory"  // ChatGPT: tells compiler memory (stack) 
-                            // will be changed during execution
-            );
-
-            read_register(EBP, &current_running->k_base_pointer);
-            read_register(ESP, &current_running->k_stack_pointer);
-    }
-
-    // then invoking the scheduler()
+    // Call the scheduler
     scheduler();
+
+    // Label for return
+    asm volatile ("1:");
+
+    // Restore the context
+    asm volatile (
+        "popa\n\t"
+        :
+        :
+        : "memory"
+    );
+    rsprintf("About to return \n");
+    return; // no jump needed with correct stack setup at this point
 }
 
 
 void rotate_round_robin(void) {
-    pcb_t* old = current_running;
-    current_running = current_running->next;
-    old->next = NULL;
-    current_running->previous = NULL;
-
-    pcb_t* last = current_running;
-    while (last->next != NULL && last->next->type == THREAD) {
-        last = last->next;
+    // Rotate the list by k nodes
+    pcb_t *curr = current_running;
+    while (curr->next != NULL) {
+        curr = curr->next;
     }
 
-    last->next = old;
-    old->previous = last;
+    // Move the first node to the last
+    curr->next = current_running;
+    curr = curr->next;
+    current_running = current_running->next;
+    curr->next = NULL;
 }
 
 void remove_first_element(void) {
@@ -120,7 +63,7 @@ void remove_first_element(void) {
     current_running->previous = NULL;
 }
 
-void set_all_as_ready(void) {
+void set_first_as_ready(void) {
     pcb_t* proc = current_running;
     while (proc->next != NULL) {
         proc->status = STATUS_READY;
@@ -139,7 +82,6 @@ void scheduler(void) {
     switch (current_running->status) {
         case STATUS_FIRST_TIME:
             rsprintf("Scheduler entering case first time \n");
-            set_all_as_ready();
             break;
         case STATUS_READY: // do nothing
             rsprintf("Scheduler entering case ready \n");
@@ -153,7 +95,7 @@ void scheduler(void) {
             rsprintf("Scheduler entering case exited \n");
             remove_first_element();
     }
-    rsprintf("Scheduler calls dispatch()");
+    rsprintf("Scheduler calls dispatch()\n");
     dispatch();
 }
 
@@ -162,34 +104,26 @@ void scheduler(void) {
  * scheduler_entry, in entry.S).
  */
 void dispatch(void) {
-    if (current_running->type == THREAD) {
-        // Restore stack
-        write_register( EBP, current_running->k_base_pointer );
-        write_register( ESP, current_running->k_stack_pointer );
-
-        // Restore segment registers
-        __asm__ volatile (
-            "pop %%ss\n\t"
-            "pop %%gs\n\t"
-            "pop %%fs\n\t"
-            "pop %%es\n\t"
-            "pop %%ds\n\t"
-            :
-            :
-            : "memory"
-        );
-
-        // Restore all other registers
-        __asm__ volatile (
-            "popa"
-        );
-    }
-    else {
-        write_register( EBP, current_running->base_pointer );
-        write_register( ESP, current_running->stack_pointer );
+    if (current_running->status == STATUS_FIRST_TIME) {
+        current_running->status = STATUS_READY;
     }
 
-    __asm__ volatile( "jmp *%0" :: "r" (current_running->instruction_pointer) );
+    // Restore the stack from PCB
+    asm volatile (
+        "movl %0, %%esp\n\t"
+        "movl %1, %%ebp\n\t"
+        :
+        : "r" (current_running->k_stack_pointer), "r" (current_running->k_base_pointer)
+        : "memory"
+    );
+
+    // Restore the instruction pointer from the PCB
+    asm volatile (
+        "jmp *%0\n\t" // TODO: this assumes that segments never change
+        :
+        : "r" (current_running->instruction_pointer)
+        : "memory"
+    );
 }
 
 /* Remove the current_running process from the linked list so it

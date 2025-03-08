@@ -42,7 +42,7 @@ void _start(void) {
 
   rsprintf("Starting up kernel\n");
 
-  rsprintf("Initializing %d processes and %d threads\n", NUM_PROCS, NUM_THREADS);
+  /*rsprintf("Initializing %d processes and %d threads\n", NUM_PROCS, NUM_THREADS);
   for (int i = 0; i < NUM_TOTAL; i++) {
     rsprintf("Marker A in Iteration %d \n", i);
     pcb_t *current_process = &pcb[i];
@@ -77,7 +77,7 @@ void _start(void) {
     // type will be hardcoded later
     // instruction pointer has to be hardcoded below
     current_process->pid = i;
-  } 
+  } */
 
   /* 
   * set instruction pointer and type for processes and threads
@@ -85,64 +85,73 @@ void _start(void) {
   pcb_t *current;
 
   //init process1
-  rsprintf("Initializing process1... \n");
-  current = &pcb[0];
-  current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = (void*) 0x10000;
+  // rsprintf("Initializing process1... \n");
+  // current = &pcb[0];
+  // current->type = PROCESS_USER_MODE;
+  // current->instruction_pointer = (void*) 0x10000;
 
   //init process2
-  rsprintf("Initializing process2... \n");
-  current = &pcb[1];
-  current->type = PROCESS_USER_MODE;
-  current->instruction_pointer = (void*) 0x12000;
+  // rsprintf("Initializing process2... \n");
+  // current = &pcb[1];
+  // current->type = PROCESS_USER_MODE;
+  // current->instruction_pointer = (void*) 0x12000;
 
   //init clock_thread
   rsprintf("Initializing clockthread... \n");
-  current = &pcb[2];
+  current = &pcb[0];
+  current->pid = 0;
+  current->next = NULL;
+  current->previous = NULL;
+  current->k_base_pointer = 0x1A000;
+  current->k_stack_pointer = 0x1A000;
+  current->status = STATUS_FIRST_TIME;
   current->type = THREAD;
   current->instruction_pointer = clock_thread;
+  current->code_segment = 0;
 
   //init thread2
-  rsprintf("Initializing thread2... \n");
-  current = &pcb[3];
-  current->type = THREAD;
-  current->instruction_pointer = thread2;
-  
-  //init thread3
-  rsprintf("Initializing thread3... \n");
-  current = &pcb[4];
-  current->type = THREAD;
-  current->instruction_pointer = thread3;
-
-  //init mcpi_thread0
-  rsprintf("Initializing mcpi_thread0... \n");
-  current = &pcb[5];
-  current->type = THREAD;
-  current->instruction_pointer = mcpi_thread0;
-
-  //init mcpi_thread1
-  rsprintf("Initializing mcpi_thread1... \n");
-  current = &pcb[6];
-  current->type = THREAD;
-  current->instruction_pointer = mcpi_thread1;
-
-  //init mcpi_thread2
-  rsprintf("Initializing mcpi_thread2... \n");
-  current = &pcb[7];
-  current->type = THREAD;
-  current->instruction_pointer = mcpi_thread2;
-  
-  //init mcpi_thread3
-  rsprintf("Initializing mcpi_thread3... \n");
-  current = &pcb[8];
-  current->type = THREAD;
-  current->instruction_pointer = mcpi_thread3;
+  // rsprintf("Initializing thread2... \n");
+  // current = &pcb[3];
+  // current->type = THREAD;
+  // current->instruction_pointer = thread2;
+  // 
+  // //init thread3
+  // rsprintf("Initializing thread3... \n");
+  // current = &pcb[4];
+  // current->type = THREAD;
+  // current->instruction_pointer = thread3;
+  //
+  // //init mcpi_thread0
+  // rsprintf("Initializing mcpi_thread0... \n");
+  // current = &pcb[5];
+  // current->type = THREAD;
+  // current->instruction_pointer = mcpi_thread0;
+  //
+  // //init mcpi_thread1
+  // rsprintf("Initializing mcpi_thread1... \n");
+  // current = &pcb[6];
+  // current->type = THREAD;
+  // current->instruction_pointer = mcpi_thread1;
+  //
+  // //init mcpi_thread2
+  // rsprintf("Initializing mcpi_thread2... \n");
+  // current = &pcb[7];
+  // current->type = THREAD;
+  // current->instruction_pointer = mcpi_thread2;
+  // 
+  // //init mcpi_thread3
+  // rsprintf("Initializing mcpi_thread3... \n");
+  // current = &pcb[8];
+  // current->type = THREAD;
+  // current->instruction_pointer = mcpi_thread3;
 
 
   /*
   * Start first process
   */
-  current_running = &pcb[2];
+  current_running = &pcb[0];
+  rsprintf("kernel stack pointer at start is: %x\n", current_running->k_stack_pointer);
+  rsprintf("kernel base pointer at start is: %x\n", current_running->k_base_pointer);
   rsprintf("Calling scheduler the first time \n");
   scheduler(); //TODO or dispatch or sth
 
