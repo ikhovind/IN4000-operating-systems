@@ -56,10 +56,14 @@ void write_register(general_register_t reg, uint32_t value) {
 void yield(void) {
     switch (current_running->type) {
         case THREAD:
-            // Move instruction pointer pushed by function call to pcb struct
+            // Move instruction pointer pushed by function call and code segment to pcb struct
             __asm__ volatile (
                 "movl (%%esp), %0\n\t" //TODO: is this really the last element??!!
                 : "=r" (current_running->instruction_pointer)
+            );
+            __asm__ volatile (
+                "mov %%cs, %0\n\t"
+                : "=r" (current_running->code_segment)
             );
 
             /**
