@@ -33,6 +33,8 @@ kernel_entry:
   movl	4(%esp), %eax
   movl	%eax, (ke_arg)
 
+  pusha
+
   # Now it's up to you!
 
   # SWITCH THE KERNEL STACK EARLY
@@ -43,13 +45,17 @@ kernel_entry:
   # that means the ad
 
   # Push syscall argument to user stack
-  pushl %eax 
+  pushl (ke_arg)
 
   # Call kernel_entry_helper of kernel.c
   call kernel_entry_helper
 
-  # Clean argument from stack
-  add $4, %esp
+  popl %eax
+
+  popa
+
+  movl (ke_scratch), %eax
+
   ret
 
 
@@ -57,10 +63,12 @@ kernel_entry:
 # saving registers before doing so.
 scheduler_entry:
   cmp $0, (ke_arg)
-  je yield
-  # Compare ke_arg with 1
+  jne exit_cmp
+  jmp yield
+  ret
+exit_cmp:
   cmp $1, (ke_arg)
-  # Jump to exit if equal
-  je exit
-
-  jmp	scheduler_entry
+  jne ret_jump
+  call exit
+ret_jump:
+  ret

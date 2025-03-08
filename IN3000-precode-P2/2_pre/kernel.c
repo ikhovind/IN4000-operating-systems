@@ -77,56 +77,60 @@ void _start(void) {
 
   //init process1
   // rsprintf("Initializing process1... \n");
-  // current = &pcb[0];
-  // current->type = PROCESS_USER_MODE;
-  // current->instruction_pointer = (void*) 0x10000;
+  current = &pcb[0];
+  current->type = PROCESS_USER_MODE;
+  current->instruction_pointer = (void*) 0x10000;
+  current->k_base_pointer = 0x12000;
+  current->k_stack_pointer = 0x12000;
+  current->base_pointer = 0x14000;
+  current->stack_pointer = 0x14000;
 
   //init process2
-  // rsprintf("Initializing process2... \n");
-  // current = &pcb[1];
-  // current->type = PROCESS_USER_MODE;
-  // current->instruction_pointer = (void*) 0x12000;
+  rsprintf("Initializing process2... \n");
+  current = &pcb[1];
+  current->type = PROCESS_USER_MODE;
+  current->instruction_pointer = (void*) 0x12000;
 
   //init clock_thread
   rsprintf("Initializing clockthread... \n");
-  current = &pcb[0];
+  current = &pcb[2];
   current->type = THREAD;
   current->instruction_pointer = clock_thread;
   current->code_segment = 0;
 
   //init thread2
   rsprintf("Initializing thread2... \n");
-  current = &pcb[1];
+  current = &pcb[3];
   current->type = THREAD;
   current->instruction_pointer = thread2;
   
   //init thread3
   rsprintf("Initializing thread3... \n");
-  current = &pcb[2];
+  current = &pcb[4];
   current->type = THREAD;
   current->instruction_pointer = thread3;
   
   //init mcpi_thread0
   rsprintf("Initializing mcpi_thread0... \n");
-  current = &pcb[3];
+  current = &pcb[5];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread0;
   
   //init mcpi_thread1
   rsprintf("Initializing mcpi_thread1... \n");
-  current = &pcb[4];
+  current = &pcb[6];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread1;
   
   //init mcpi_thread2
   rsprintf("Initializing mcpi_thread2... \n");
-  current = &pcb[5];
+  current = &pcb[7];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread2;
   
   //init mcpi_thread3
   rsprintf("Initializing mcpi_thread3... \n");
-  current = &pcb[6];
+  current = &pcb[8];
   current->type = THREAD;
   current->instruction_pointer = mcpi_thread3;
 
@@ -136,7 +140,7 @@ void _start(void) {
   */
   current_running = &pcb[0];
   rsprintf("Calling scheduler for the first time \n");
-  scheduler(); 
+  scheduler(); //TODO or dispatch or sth
 
   while (1);
 }
@@ -146,31 +150,41 @@ void _start(void) {
  * Also switches from user to kernel stack.
  */
 void kernel_entry_helper(int fn) {
-  // save process instruction pointer to pcb
-  __asm__ volatile ("mov (%%esp), %0" : "=r" (current_running->instruction_pointer));
-  
-  // save user stack pointers to pcb
-  __asm__ volatile ("mov %%esp, %0" : "=r" (current_running->stack_pointer));
-  __asm__ volatile ("mov %%ebp, %0" : "=r" (current_running->base_pointer));
+    // save user stack
+    asm volatile (
+        "movl %%esp, %0\n"
+        "movl %%ebp, %1\n"
+        : "=r" (current_running->stack_pointer), "=r" (current_running->base_pointer)
+        :
+        : "memory"
+    );
 
-  // change stack registers to point to kernel stack as mentioned in pcb
-  // ?? does this mess with the execution of this c program? feels illegal
-  __asm__ volatile ("mov %0, %%esp" :: "r" (current_running->k_stack_pointer));
-  __asm__ volatile ("mov %0, %%ebp" :: "r" (current_running->k_base_pointer));
+    // switch to kernel stack
+    asm volatile (
+        "movl %0, %%esp\n"
+        "movl %1, %%ebp\n"
+        :
+        : "r" (current_running->k_stack_pointer), "r" (current_running->k_base_pointer)
+        : "memory"
+    );
 
-  switch (fn) // face problem here because variable is not on stack anymore? (because stack change to kernel)
-  {
-  case 0: // yield
     scheduler_entry(); // gets arg from ke_arg in entry.S
-    break;
 
-  case 1: // exit
-    scheduler_entry();
-    break;
-
-  default:
-    rsprintf("Undefined syscall: %d", fn);
-    break;
-  }
+    // save kernel stack
+    asm volatile (
+        "movl %%esp, %0\n"
+        "movl %%ebp, %1\n"
+        : "=r" (current_running->k_stack_pointer), "=r" (current_running->k_base_pointer)
+        :
+        : "memory"
+    );
+    // return to user stack as we saved earlier
+    asm volatile (
+        "movl %0, %%esp\n"
+        "movl %1, %%ebp\n"
+        :
+        : "r" (current_running->stack_pointer), "r" (current_running->base_pointer)
+        : "memory"
+    );
 }
 

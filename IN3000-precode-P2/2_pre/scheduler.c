@@ -9,8 +9,8 @@
 /* Call scheduler to run the 'next' process */
 void yield(void) {
     asm volatile (
-        "pusha\n\t"          // Push all general-purpose registers onto the stack
-        "movl $1f, %0\n\t"   // Save the return address, marked by label, into the PCB
+        "pusha\n"          // Push all general-purpose registers onto the stack
+        "movl $1f, %0\n"   // Save the return address, marked by label, into the PCB
         : "=r" (current_running->instruction_pointer)
         :
         : "memory"
@@ -52,6 +52,17 @@ void rotate_round_robin(void) {
         curr = curr->next;
         current_running = current_running->next;
         curr->next = NULL;
+
+    pcb_t* old = 0;
+    pcb_t* iterator = current_running;
+
+    while (iterator != NULL) {
+        if (old != 0) {
+            iterator->previous = old;
+        }
+        old = iterator;
+        iterator = iterator->next;
+    }
 }
 
 void remove_first_element(void) {
@@ -93,16 +104,27 @@ void scheduler(void) {
 void dispatch(void) {
     if (current_running->status == STATUS_FIRST_TIME) {
         current_running->status = STATUS_READY;
+        if (current_running->type != THREAD) {
+            asm volatile (
+                "movl %0, %%esp\n\t"
+                "movl %1, %%ebp\n\t"
+                :
+                : "r" (current_running->stack_pointer), "r" (current_running->base_pointer)
+                : "memory"
+            );
+        }
     }
 
+    else {
     // Restore the stack from PCB
-    asm volatile (
-        "movl %0, %%esp\n\t"
-        "movl %1, %%ebp\n\t"
-        :
-        : "r" (current_running->k_stack_pointer), "r" (current_running->k_base_pointer)
-        : "memory"
-    );
+        asm volatile (
+            "movl %0, %%esp\n\t"
+            "movl %1, %%ebp\n\t"
+            :
+            : "r" (current_running->k_stack_pointer), "r" (current_running->k_base_pointer)
+            : "memory"
+        );
+    }
 
     // Restore the instruction pointer from the PCB
     asm volatile (
