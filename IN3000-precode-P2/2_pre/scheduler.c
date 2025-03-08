@@ -138,12 +138,7 @@ void dispatch(void) {
 /* Remove the current_running process from the linked list so it
  * will not be scheduled in the future
  */
-#ifndef TESTING
 void exit(void) {
-#endif
-#ifdef TESTING
-void testing_exit(void) {
-#endif
     current_running->status = STATUS_EXITED;
     scheduler();
 }

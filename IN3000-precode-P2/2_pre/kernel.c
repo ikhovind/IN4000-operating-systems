@@ -76,7 +76,7 @@ void _start(void) {
   pcb_t *current;
 
   //init process1
-  // rsprintf("Initializing process1... \n");
+  rsprintf("Initializing process1... \n");
   current = &pcb[0];
   current->type = PROCESS_USER_MODE;
   current->instruction_pointer = (void*) 0x10000;
@@ -84,6 +84,8 @@ void _start(void) {
   current->k_stack_pointer = 0x12000;
   current->base_pointer = 0x14000;
   current->stack_pointer = 0x14000;
+
+  current->next = &pcb[1];
 
   //init process2
   rsprintf("Initializing process2... \n");
