@@ -43,26 +43,15 @@ void yield(void) {
 
 
 void rotate_round_robin(void) {
-    // Rotate the list by k nodes
     pcb_t *curr = current_running;
-    while (curr->next != NULL) {
-        curr = curr->next;
-    }
+        while (curr->next != NULL)
+            curr = curr->next;
 
-    // Move the first node to the last
-    curr->next = current_running;
-    curr = curr->next;
-    // Rotate the list by k nodes
-    pcb_t *curr = current_running;
-    while (curr->next != NULL) {
+        // Move the first node to the last
+        curr->next = current_running;
         curr = curr->next;
-    }
-
-    // Move the first node to the last
-    curr->next = current_running;
-    curr = curr->next;
-    current_running = current_running->next;
-    curr->next = NULL;
+        current_running = current_running->next;
+        curr->next = NULL;
 }
 
 void remove_first_element(void) {
@@ -70,15 +59,6 @@ void remove_first_element(void) {
     current_running = current_running->next;
     old->next = NULL;
     current_running->previous = NULL;
-}
-
-void set_first_as_ready(void) {
-void set_first_as_ready(void) {
-    pcb_t* proc = current_running;
-    while (proc->next != NULL) {
-        proc->status = STATUS_READY;
-        proc = proc->next;
-    }
 }
 
 /* The scheduler picks the next job to run, and removes blocked and exited
