@@ -71,7 +71,7 @@ void thread2(void) {
 }
 
 void thread3(void) {
-  rsprintf("thread2 launched \n");
+  rsprintf("thread3 launched \n");
   int tmp, i;
 
   /* Wait until thread2 initializes the lock */

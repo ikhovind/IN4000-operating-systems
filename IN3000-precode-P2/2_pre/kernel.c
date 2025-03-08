@@ -18,8 +18,6 @@ pcb_t    *current_running;
  * - set up stacks
  * - start first thread/process
  */
-
-#ifndef TESTING
 FUNCTION_ALIAS(kernel_start, _start);
 void _start(void) {
   int    i,
@@ -42,42 +40,35 @@ void _start(void) {
 
   rsprintf("Starting up kernel\n");
 
-  /*rsprintf("Initializing %d processes and %d threads\n", NUM_PROCS, NUM_THREADS);
+  rsprintf("Initializing %d processes and %d threads\n", NUM_PROCS, NUM_THREADS);
   for (int i = 0; i < NUM_TOTAL; i++) {
-    rsprintf("Marker A in Iteration %d \n", i);
     pcb_t *current_process = &pcb[i];
 
     // catch exceptions at head and tail of queue
     current_process->previous = (i>0) ? &pcb[i-1] : NULL;
-    rsprintf("Marker B in Iteration %d \n", i);
     current_process->next = (i<NUM_TOTAL-1) ? &pcb[i+1] : NULL;  
-    rsprintf("Marker C in Iteration %d \n", i);
 
     //only processes need a user stack
     if (i < NUM_PROCS) {
-    rsprintf("Marker D in Iteration %d \n", i);
       // i+1 because the stack grows downwards so the bp needs to be at the top
       uint32_t u_sp = STACK_MIN + (i+1) * STACK_SIZE;
       current_process->base_pointer = u_sp;
       current_process->stack_pointer = u_sp;
     } else {
-    rsprintf("Marker D2 in Iteration %d \n", i);
       current_process->base_pointer = 0;
       current_process->stack_pointer = 0;
     }
-    rsprintf("Marker E in Iteration %d \n", i);
 
     // in memory, first, come all user stacks then all kernel stacks
     uint32_t k_sp =  STACK_MIN + (NUM_PROCS+i+1) * STACK_SIZE;
     current_process->k_base_pointer = k_sp;
     current_process->k_stack_pointer = k_sp;
-    rsprintf("Marker F in Iteration %d \n", i);
 
     current_process->status = STATUS_FIRST_TIME;
     // type will be hardcoded later
     // instruction pointer has to be hardcoded below
     current_process->pid = i;
-  } */
+  }
 
   /* 
   * set instruction pointer and type for processes and threads
@@ -99,28 +90,22 @@ void _start(void) {
   //init clock_thread
   rsprintf("Initializing clockthread... \n");
   current = &pcb[0];
-  current->pid = 0;
-  current->next = NULL;
-  current->previous = NULL;
-  current->k_base_pointer = 0x1A000;
-  current->k_stack_pointer = 0x1A000;
-  current->status = STATUS_FIRST_TIME;
   current->type = THREAD;
   current->instruction_pointer = clock_thread;
   current->code_segment = 0;
 
   //init thread2
-  // rsprintf("Initializing thread2... \n");
-  // current = &pcb[3];
-  // current->type = THREAD;
-  // current->instruction_pointer = thread2;
-  // 
-  // //init thread3
-  // rsprintf("Initializing thread3... \n");
-  // current = &pcb[4];
-  // current->type = THREAD;
-  // current->instruction_pointer = thread3;
-  //
+  rsprintf("Initializing thread2... \n");
+  current = &pcb[1];
+  current->type = THREAD;
+  current->instruction_pointer = thread2;
+  
+  //init thread3
+  rsprintf("Initializing thread3... \n");
+  current = &pcb[2];
+  current->type = THREAD;
+  current->instruction_pointer = thread3;
+  
   // //init mcpi_thread0
   // rsprintf("Initializing mcpi_thread0... \n");
   // current = &pcb[5];
@@ -150,39 +135,19 @@ void _start(void) {
   * Start first process
   */
   current_running = &pcb[0];
-  rsprintf("kernel stack pointer at start is: %x\n", current_running->k_stack_pointer);
-  rsprintf("kernel base pointer at start is: %x\n", current_running->k_base_pointer);
-  current_running = &pcb[0];
-  rsprintf("kernel stack pointer at start is: %x\n", current_running->k_stack_pointer);
-  rsprintf("kernel base pointer at start is: %x\n", current_running->k_base_pointer);
-  rsprintf("Calling scheduler the first time \n");
-  scheduler(); //TODO or dispatch or sth
-
-  //TODO: if status=STATUS_FIRST_TIME the stack is empty, so there are no saved registers!!
-  // does it mb not matter so i just need to fill them with crap 16 times?
+  rsprintf("Calling scheduler for the first time \n");
+  scheduler(); 
 
   while (1);
 }
-#endif
 
 /* Helper function for kernel_entry, in entry.S. Does the actual work
  * of executing the specified syscall.
  * Also switches from user to kernel stack.
  */
 void kernel_entry_helper(int fn) {
-  /*
-  User stack rn:
-  [base]
-  possibly bullshit done by the process
-  syscall arg
-  ip where process resumes (by call to entrypoint)
-  AGAIN SYSCALL ARG?? -> can I safely eliminate this? idk, this is where the function looks for its argument i think O.o
-  ip to "call kernel_entry_helper" -> process resumes from here, will return "upwards" when continuing
-  */
-
   // save process instruction pointer to pcb
   __asm__ volatile ("mov (%%esp), %0" : "=r" (current_running->instruction_pointer));
-  // NOTE: might have to be 4(%%esp)!!
   
   // save user stack pointers to pcb
   __asm__ volatile ("mov %%esp, %0" : "=r" (current_running->stack_pointer));

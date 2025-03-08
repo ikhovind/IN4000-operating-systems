@@ -11,7 +11,7 @@
 void lock_init(lock_t *l) {
     l->state = UNLOCKED;
     l->holder_id = -1;
-    l->blocked_queue = (pcb_t*)0x00;
+    l->blocked_queue = NULL;
 }
 
 void lock_acquire(lock_t *l) {
@@ -25,7 +25,7 @@ void lock_acquire(lock_t *l) {
 }
 
 void lock_release(lock_t *l) {
-    if (l->blocked_queue == 0) {
+    if (l->blocked_queue == NULL) {
         l->state = UNLOCKED;
         l->holder_id = -1;
     } else {

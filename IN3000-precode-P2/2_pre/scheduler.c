@@ -66,9 +66,6 @@ void remove_first_element(void) {
  * picked process.
  */
 void scheduler(void) {
-    // current_running has to be placed at the end of the ready queue
-    // before this is called
-    //
     switch (current_running->status) {
         case STATUS_FIRST_TIME:
             rsprintf("Scheduler entering case first time \n");
@@ -85,7 +82,7 @@ void scheduler(void) {
             rsprintf("Scheduler entering case exited \n");
             remove_first_element();
     }
-    rsprintf("Scheduler calls dispatch()\n");
+    rsprintf("Scheduler dispatches: %d\n", current_running->pid);
     dispatch();
 }
 
@@ -159,7 +156,10 @@ void unblock(pcb_t **q) {
     while (last_ready->next != NULL) {
         last_ready = last_ready->next;
     }
+    // insert first pcb of blocked queue at back of ready queue
     last_ready->next = blocked_queue_head;
+    blocked_queue_head->status = STATUS_READY;
+    // make next blocked thread the queue head
     *q = blocked_queue_head->next;
     // blocked_queue_head is the unblocked thread
     blocked_queue_head->next = NULL;
