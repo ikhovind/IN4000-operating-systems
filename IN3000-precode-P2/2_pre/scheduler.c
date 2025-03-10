@@ -6,8 +6,8 @@
 #include "scheduler.h"
 #include "util.h"
 
-uint64_t context_switch_start;
-uint64_t context_switch_end;
+uint64_t context_switch_start = 0;
+uint64_t context_switch_end = 0;
 
 #define MHZ 2000 /* CPU clock rate */
 
@@ -21,8 +21,12 @@ void yield(void) {
      * seemingly is not possible because the stack is changed before
      * dispatching.
      */
+    // TODO - should only do this if we know we have valid values, should clear line each time we are writing
     uint64_t context_switch_duration = context_switch_end - context_switch_start;
     scrprintf(17, 0, "Duration of last context switch (in clock ticks)      : %d", context_switch_duration);
+    // 2 000 MHz = 2 000 000 000 Hz
+    // 2 000 000 000 / s
+    // 2 000 000 000 / 10^6 us = 2 000 ticks per microsecond
     // there 2000 ticks per microsecond and 2^11=2048 ~2000
     uint64_t csd_useconds = context_switch_duration >> 11;
     scrprintf(18, 0, "Duration of last context switch (in microseconds)     : %d", csd_useconds);
@@ -36,11 +40,22 @@ void yield(void) {
         :
         : "memory"
     ); // save fp registers
+    //
     asm volatile (
-        "pushal\n"          // Push all general-purpose registers onto the stack
-        "pushfl\n" // Push the EFLAGS register onto the stack
-        "movl $1f, %0\n"   // Save the return address, marked by label, into the PCB
+        "pushal\n"        // Push all general-purpose registers onto the stack
+        "pushfl\n"        // Push the EFLAGS register onto the stack
+        "movl $1f, %0\n"  // Save the return address, marked by label, into the PCB
         : "=r" (current_running->instruction_pointer)
+        :
+        : "memory"
+    );
+    __asm__ volatile (
+        "push %%ds\n"  // Save Data Segment
+        "push %%es\n"  // Save Extra Segment
+        "push %%fs\n"  // Save FS Segment
+        "push %%gs\n"  // Save GS Segment
+        "push %%ss\n"  // Save Stack Segment
+        :
         :
         : "memory"
     );
@@ -58,6 +73,17 @@ void yield(void) {
 
     // Label for return
     asm volatile ("1:");
+
+    __asm__ volatile (
+        "pop %%ss\n"   // Restore Stack Segment
+        "pop %%gs\n"   // Restore GS Segment
+        "pop %%fs\n"   // Restore FS Segment
+        "pop %%es\n"   // Restore Extra Segment
+        "pop %%ds\n"   // Restore Data Segment
+        :
+        :
+        : "memory"
+    );
 
     // Restore the context
     asm volatile (
@@ -184,7 +210,7 @@ void dispatch(void) {
 
     // Restore the instruction pointer from the PCB
     asm volatile (
-        "jmp *%0\n\t" // TODO: this assumes that segments never change
+        "jmp *%0\n\t"
         :
         : "r" (current_running->instruction_pointer)
         : "memory"

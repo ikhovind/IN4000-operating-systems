@@ -140,7 +140,7 @@ void _start(void) {
   */
   current_running = &pcb[0];
   rsprintf("Calling scheduler for the first time \n");
-  scheduler(); //TODO or dispatch or sth
+  scheduler();
 
   while (1);
 }
