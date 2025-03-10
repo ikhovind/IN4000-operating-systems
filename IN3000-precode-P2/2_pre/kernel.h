@@ -70,6 +70,7 @@ typedef struct pcb_t {
     void* instruction_pointer;
     uint16_t code_segment;
     uint32_t pid;
+    uint8_t fp_regs[512] __attribute__((aligned(16)));
 } pcb_t;
 
 /* Variables
