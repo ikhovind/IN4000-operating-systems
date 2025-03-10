@@ -10,6 +10,8 @@ uint64_t context_switch_start = 0;
 uint64_t context_switch_end = 0;
 
 #define MHZ 2000 /* CPU clock rate */
+#define CONTEXT_SWITCH_TICK_Y 17
+#define CONTEXT_SWITCH_NS_Y 18
 
 
 /* Call scheduler to run the 'next' process */
@@ -17,19 +19,24 @@ void yield(void) {
 
     /* Measures time it took to perform the last context switch.
      * Prints it to screen, above all the threads and processes.
-     * Calculating the elapsed time directly after the context switch,
-     * seemingly is not possible because the stack is changed before
-     * dispatching.
+     *
+     * Print at beginning of yield, to avoid issues seen when
+     * printing later. Probably due to modifying the stack.
+     *
+     * check that we have initialized both variables, to avoid wrong data in the initial run
+     *
+     * Add blank padding to the end of the string to overwrite any previous data.
      */
-    // TODO - should only do this if we know we have valid values, should clear line each time we are writing
-    uint64_t context_switch_duration = context_switch_end - context_switch_start;
-    scrprintf(17, 0, "Duration of last context switch (in clock ticks)      : %d", context_switch_duration);
-    // 2 000 MHz = 2 000 000 000 Hz
-    // 2 000 000 000 / s
-    // 2 000 000 000 / 10^6 us = 2 000 ticks per microsecond
-    // there 2000 ticks per microsecond and 2^11=2048 ~2000
-    uint64_t csd_useconds = context_switch_duration >> 11;
-    scrprintf(18, 0, "Duration of last context switch (in microseconds)     : %d", csd_useconds);
+    if (context_switch_start != 0 && context_switch_end != 0) {
+        uint64_t context_switch_duration = context_switch_end - context_switch_start;
+        scrprintf(CONTEXT_SWITCH_TICK_Y, 0, "Duration of last context switch (in ticks): %d       ", context_switch_duration);
+        // 2 000 MHz = 2 000 000 000 Hz
+        // 2 000 000 000 / s
+        // 2 000 000 000 / 10^9 ns = 2 ticks per nanosecond
+        // Therefore shift right by 1 to divide by two
+        uint64_t csd_useconds = context_switch_duration >> 1;
+        scrprintf(CONTEXT_SWITCH_NS_Y, 0, "Duration of last context switch (nanoseconds): %d        ", csd_useconds);
+    }
 
     context_switch_start = get_timer();
 
@@ -99,6 +106,8 @@ void yield(void) {
         : "m" (current_running->fp_regs)
         : "memory"
     );
+
+    context_switch_end = get_timer();
     return; // no jump needed with correct stack setup at this point
 }
 
@@ -206,7 +215,6 @@ void dispatch(void) {
         );
     }
 
-    context_switch_end = get_timer();
 
     // Restore the instruction pointer from the PCB
     asm volatile (
