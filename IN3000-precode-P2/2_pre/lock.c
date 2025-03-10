@@ -15,11 +15,14 @@ void lock_init(lock_t *l) {
 }
 
 void lock_acquire(lock_t *l) {
+    // We cannot be preempted, so this is just a simple check
     if (l->state == UNLOCKED) {
         l->state = LOCKED;
         l->holder_id = current_running->pid;
     } else {
+        // add us to the blocked queue
         block(&l->blocked_queue);
+        // yield to save state and switch to the next process
         yield();
     }
 }
@@ -29,8 +32,9 @@ void lock_release(lock_t *l) {
         l->state = UNLOCKED;
         l->holder_id = -1;
     } else {
+        // Give the lock to the first process in the blocked queue
         l->holder_id = l->blocked_queue->pid;
-        // move the first element of the blocked queue to the ready queue
+        // Then move the thread now holding the lock to the ready queue
         unblock(&l->blocked_queue);
     }
 }

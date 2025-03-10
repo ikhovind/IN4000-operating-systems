@@ -7,11 +7,7 @@
   #define KERNEL_H
 
 /* Includes */
- #ifdef TESTING
-#include "test_common.h"
-#else
 #include "common.h"
-#endif 
 
 /* Cast 0xf00 into pointer to pointer to function returning void
  * ENTRY_POINT is used in syslib.c to declare 'entry_point'
@@ -44,7 +40,9 @@ enum {
     SYSCALL_COUNT,
 
     /* Stack constants */
-    STACK_MIN    = 0x14000, // proc1 and proc2 occupy 0x10000-0x14000
+    // proc1 and proc2 start at 0x10000 and 0x12000,
+    // so start stack at 0x14000 to make sure all the stacks can be a full 8KB
+    STACK_MIN    = 0x14000,
     STACK_MAX    = 0x30000,
     STACK_OFFSET  = 0x1ffc,
     STACK_SIZE    = 0x2000

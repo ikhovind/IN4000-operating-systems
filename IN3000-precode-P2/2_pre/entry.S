@@ -33,16 +33,10 @@ kernel_entry:
   movl	4(%esp), %eax
   movl	%eax, (ke_arg)
 
-  pusha
-
   # Now it's up to you!
 
-  # SWITCH THE KERNEL STACK EARLY
-  # -> read up on accessing struct elements in asm in faq2
-  # switching back to user stack happens in scheduler
-
-  # switch to kernel stack will happen in kernel_entry_helper
-  # that means the ad
+  # All state is saved in yield() in the schedule
+  # so don't need to do much here
 
   # Push syscall argument to user stack
   pushl (ke_arg)
@@ -52,8 +46,6 @@ kernel_entry:
 
   popl %eax
 
-  popa
-
   movl (ke_scratch), %eax
 
   ret
@@ -62,12 +54,15 @@ kernel_entry:
 # This function gets called to enter the scheduler,
 # saving registers before doing so.
 scheduler_entry:
+  # Are we yielding?
   cmp $0, (ke_arg)
+  # If not, check if we are exiting
   jne exit_cmp
   jmp yield
   ret
 exit_cmp:
   cmp $1, (ke_arg)
+  # If we have an invalid argument, we just return, since it is a void function
   jne ret_jump
   call exit
 ret_jump:

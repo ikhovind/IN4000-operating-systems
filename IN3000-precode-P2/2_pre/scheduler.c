@@ -47,7 +47,7 @@ void yield(void) {
         :
         : "memory"
     ); // save fp registers
-    //
+
     asm volatile (
         "pushal\n"        // Push all general-purpose registers onto the stack
         "pushfl\n"        // Push the EFLAGS register onto the stack
@@ -56,12 +56,15 @@ void yield(void) {
         :
         : "memory"
     );
+    // Save segment registers, in case they are needed.
+    // No need to push code segment, because it will always be set
+    // according to the currently running code (the code in scheduler.c)
     __asm__ volatile (
-        "push %%ds\n"  // Save Data Segment
-        "push %%es\n"  // Save Extra Segment
-        "push %%fs\n"  // Save FS Segment
-        "push %%gs\n"  // Save GS Segment
-        "push %%ss\n"  // Save Stack Segment
+        "push %%ds\n"
+        "push %%es\n"
+        "push %%fs\n"
+        "push %%gs\n"
+        "push %%ss\n"
         :
         :
         : "memory"
@@ -75,24 +78,23 @@ void yield(void) {
         : "memory"
     );
 
-    // Call the scheduler
     scheduler();
 
-    // Label for return
+    // This is the label we return to after invoking dispatch()
     asm volatile ("1:");
 
+    // restore state again
     __asm__ volatile (
-        "pop %%ss\n"   // Restore Stack Segment
-        "pop %%gs\n"   // Restore GS Segment
-        "pop %%fs\n"   // Restore FS Segment
-        "pop %%es\n"   // Restore Extra Segment
-        "pop %%ds\n"   // Restore Data Segment
+        "pop %%ss\n"
+        "pop %%gs\n"
+        "pop %%fs\n"
+        "pop %%es\n"
+        "pop %%ds\n"
         :
         :
         : "memory"
     );
 
-    // Restore the context
     asm volatile (
         "popfl\n"
         "popal\n"
@@ -112,6 +114,15 @@ void yield(void) {
 }
 
 
+/**
+ * Rotate the linked list of processes in a round-robin fashion.
+ *
+ * Goes from: p1 -> p2 -> p3 -> p4
+ *
+ * To: p2 -> p3 -> p4 -> p1
+ *
+ * Works with only a single process in the ready queue.
+ */
 void rotate_round_robin(void) {
     pcb_t *curr = current_running;
         while (curr->next != NULL)
@@ -126,6 +137,7 @@ void rotate_round_robin(void) {
     pcb_t* old = 0;
     pcb_t* iterator = current_running;
 
+    // It is doubly linked, to handle the pointers going backwards
     while (iterator != NULL) {
         if (old != 0) {
             iterator->previous = old;
@@ -135,6 +147,11 @@ void rotate_round_robin(void) {
     }
 }
 
+/**
+ * Remove the first element of the ready queue.
+ *
+ * Used after a process has exited or a thread has been blocked.
+ */
 void remove_first_element(void) {
     pcb_t* old = current_running;
     current_running = current_running->next;
@@ -183,6 +200,7 @@ void scheduler(void) {
  * scheduler_entry, in entry.S).
  */
 void dispatch(void) {
+    // If it is the first time, set the status to ready and user stack for processes, kernel stack for threads
     if (current_running->status == STATUS_FIRST_TIME) {
         current_running->status = STATUS_READY;
         if (current_running->type == PROCESS) {
@@ -204,6 +222,8 @@ void dispatch(void) {
             );
         }
     }
+    // If it is not the first time, we need to switch to the associated kernel stack, in order
+    // to restore state
     else {
     // Restore the stack from PCB
         asm volatile (
@@ -216,7 +236,8 @@ void dispatch(void) {
     }
 
 
-    // Restore the instruction pointer from the PCB
+    // This will either jump to the start of the process (if it is the first time), or back to yield
+    // in order to restore state
     asm volatile (
         "jmp *%0\n\t"
         :
@@ -227,6 +248,8 @@ void dispatch(void) {
 
 /* Remove the current_running process from the linked list so it
  * will not be scheduled in the future
+ *
+ * No need to save state here, as we will never return to this process
  */
 void exit(void) {
     current_running->status = STATUS_EXITED;
@@ -236,6 +259,9 @@ void exit(void) {
 
 /* 'q' is a pointer to the waiting list where current_running should be
  * inserted
+ *
+ * The lock will yield for the thread after blocking it, in order to
+ * save state
  */
 void block(pcb_t **q) {
     current_running->status = STATUS_BLOCKED;

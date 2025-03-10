@@ -13,13 +13,6 @@ extern "C" {
   #include  "kernel.h"
 
 /* Constants */
-// enum {
-//   STATUS_FIRST_TIME  = 0,
-//   STATUS_READY,
-//   STATUS_BLOCKED,
-//   STATUS_EXITED
-// };
-//
 typedef enum {
     EAX,
     EBX,
@@ -35,10 +28,6 @@ typedef enum {
 /* Calls scheduler to run the 'next' process */
   void  yield(void);
 
-  void read_register(general_register_t reg, uint32_t* value);
-
-  void write_register(general_register_t reg, uint32_t value);
-
 /* Save context and kernel stack, before calling scheduler (in entry.S) */
   void  scheduler_entry(void);
 
@@ -51,15 +40,10 @@ typedef enum {
   void  dispatch(void);
 
 
-/* Set status = STATUS_EXITED and call scheduler_entry() which will remove the
- * job from the ready queue and pick next process to run.
- */
-#ifndef TESTING
+    /* Set status = STATUS_EXITED and call scheduler() which will remove the
+    * job from the ready queue and pick next process to run.
+    */
     void exit(void);
-#endif
-#ifdef TESTING
-    void testing_exit(void);
-#endif
 
 /* Remove current running from ready queue and insert it into 'q'.
  */

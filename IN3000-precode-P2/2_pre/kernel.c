@@ -69,10 +69,6 @@ void _start(void) {
     // instruction pointer has to be hardcoded below
     current_process->pid = i;
 
-    // initialize floating point unit
-    __asm__ volatile (
-        "finit\n"
-    );
   }
 
   /* 
@@ -135,6 +131,11 @@ void _start(void) {
   current->instruction_pointer = mcpi_thread3;
 
 
+  // initialize floating point unit
+  asm volatile (
+      "finit\n"
+  );
+
   /*
   * Start first process
   */
@@ -170,7 +171,8 @@ void kernel_entry_helper(int fn) {
 
     scheduler_entry(); // gets arg from ke_arg in entry.S
 
-    // save kernel stack
+    // We return here when the process has been scheduled again
+    // So need to restore the user stack as we saved earlier
     asm volatile (
         "movl %%esp, %0\n"
         "movl %%ebp, %1\n"
