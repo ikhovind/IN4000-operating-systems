@@ -104,7 +104,9 @@ void remove_first_element(void) {
     pcb_t* old = current_running;
     current_running = current_running->next;
     old->next = NULL;
-    current_running->previous = NULL;
+    if (current_running != NULL) {
+        current_running->previous = NULL;
+    }
 }
 
 /* The scheduler picks the next job to run, and removes blocked and exited
