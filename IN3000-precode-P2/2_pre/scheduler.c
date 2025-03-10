@@ -6,8 +6,32 @@
 #include "scheduler.h"
 #include "util.h"
 
+uint64_t context_switch_start;
+uint64_t context_switch_end;
+
+#define MHZ 2000 /* CPU clock rate */
+
+
 /* Call scheduler to run the 'next' process */
 void yield(void) {
+
+    /* Measures time it took to perform the last context switch.
+     * Prints it to screen, above all the threads and processes.
+     * Calculating the elapsed time directly after the context switch,
+     * seemingly is not possible because the stack is changed before
+     * dispatching.
+     */
+    uint64_t context_switch_duration = context_switch_end - context_switch_start;
+    scrprintf(17, 0, "Duration of last context switch (in clock ticks)      : %d", context_switch_duration);
+    // there 2000 ticks per microsecond and 2^11=2048 ~2000
+    uint64_t csd_useconds = context_switch_duration >> 11;
+    scrprintf(18, 0, "Duration of last context switch (in microseconds)     : %d", csd_useconds);
+
+    rsprintf("Duration of context switch (in clock ticks) : %d", context_switch_duration);
+    rsprintf("Duration of context switch (in seconds) : %d", csd_useconds);
+
+    context_switch_start = get_timer();
+
     asm volatile (
         "pusha\n"          // Push all general-purpose registers onto the stack
         "movl $1f, %0\n"   // Save the return address, marked by label, into the PCB
@@ -133,6 +157,8 @@ void dispatch(void) {
             : "memory"
         );
     }
+
+    context_switch_end = get_timer();
 
     // Restore the instruction pointer from the PCB
     asm volatile (

@@ -73,3 +73,9 @@ typedef enum {
 }
 #endif
 #endif
+
+/* Variable to store the start time of the current context switch.
+ * Will be used to measure the total time a context switch takes.
+ */
+extern uint64_t context_switch_start;
+extern uint64_t context_switch_end;
