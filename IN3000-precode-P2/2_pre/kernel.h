@@ -35,8 +35,8 @@ enum {
     /* Number of threads and processes initially started by the kernel. Change
      * this when adding to or removing elements from the start_addr array.
      */
-    NUM_THREADS    = 2,
-    NUM_PROCS    = 7,
+    NUM_THREADS    = 7,
+    NUM_PROCS    = 2,
     NUM_TOTAL    = (NUM_PROCS + NUM_THREADS),
 
     SYSCALL_YIELD  = 0,
@@ -44,7 +44,7 @@ enum {
     SYSCALL_COUNT,
 
     /* Stack constants */
-    STACK_MIN    = 0x10000,
+    STACK_MIN    = 0x14000, // proc1 and proc2 occupy 0x10000-0x14000
     STACK_MAX    = 0x30000,
     STACK_OFFSET  = 0x1ffc,
     STACK_SIZE    = 0x2000
@@ -52,11 +52,8 @@ enum {
 
 /* Typedefs */
 
-
 /* The process control block is used for storing various information about
  * a thread or process
- *  16 registers are pushed to stack in following order:
- * [base] eax, ebx, ecx, edx, cs, ds, es, fs, gs, ss, esi, edi, ebp, eip, esp, eflags [top]
  */
 typedef struct pcb_t {
     /* Used when job is in the ready queue */
@@ -68,7 +65,6 @@ typedef struct pcb_t {
     status_t status;
     process_type_t type;
     void* instruction_pointer;
-    uint16_t code_segment;
     uint32_t pid;
     uint8_t fp_regs[512] __attribute__((aligned(16)));
 } pcb_t;
