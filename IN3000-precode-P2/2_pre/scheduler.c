@@ -32,8 +32,16 @@ void yield(void) {
 
     context_switch_start = get_timer();
 
+    rsprintf("about to save fp registers \n");
+    __asm__ volatile (
+        "fxsave %0"
+        : "=m" (current_running->fp_regs)
+        :
+        : "memory"
+    ); // save fp registers
     asm volatile (
-        "pusha\n"          // Push all general-purpose registers onto the stack
+        "pushal\n"          // Push all general-purpose registers onto the stack
+        "pushfl\n" // Push the EFLAGS register onto the stack
         "movl $1f, %0\n"   // Save the return address, marked by label, into the PCB
         : "=r" (current_running->instruction_pointer)
         :
@@ -41,8 +49,8 @@ void yield(void) {
     );
     // Save stack
     asm volatile (
-        "movl %%esp, %0\n\t"
-        "movl %%ebp, %1\n\t"
+        "movl %%esp, %0\n"
+        "movl %%ebp, %1\n"
         : "=r" (current_running->k_stack_pointer), "=r" (current_running->k_base_pointer)
         :
         : "memory"
@@ -56,12 +64,18 @@ void yield(void) {
 
     // Restore the context
     asm volatile (
-        "popa\n\t"
+        "popfl\n"
+        "popal\n"
         :
         :
         : "memory"
     );
-    rsprintf("About to return \n");
+    asm volatile (
+        "fxrstor %0"
+        :
+        : "m" (current_running->fp_regs)
+        : "memory"
+    );
     return; // no jump needed with correct stack setup at this point
 }
 

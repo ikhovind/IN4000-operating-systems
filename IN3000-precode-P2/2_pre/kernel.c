@@ -68,6 +68,11 @@ void _start(void) {
     // type will be hardcoded later
     // instruction pointer has to be hardcoded below
     current_process->pid = i;
+
+    // initialize floating point unit
+    __asm__ volatile (
+        "finit\n"
+    );
   }
 
   /* 
