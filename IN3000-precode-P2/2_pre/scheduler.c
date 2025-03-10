@@ -27,12 +27,9 @@ void yield(void) {
     uint64_t csd_useconds = context_switch_duration >> 11;
     scrprintf(18, 0, "Duration of last context switch (in microseconds)     : %d", csd_useconds);
 
-    rsprintf("Duration of context switch (in clock ticks) : %d", context_switch_duration);
-    rsprintf("Duration of context switch (in seconds) : %d", csd_useconds);
-
     context_switch_start = get_timer();
 
-    rsprintf("about to save fp registers \n");
+   rsprintf("about to save fp registers \n");
     __asm__ volatile (
         "fxsave %0"
         : "=m" (current_running->fp_regs)
@@ -131,6 +128,15 @@ void scheduler(void) {
             rsprintf("Scheduler entering case exited \n");
             remove_first_element();
     }
+    /* catch exception when ready queue is empty (hangs) 
+     * NOTE: This will never happen in this case because there will always be something running.
+     *       Still nice to have.
+     */
+    if (current_running == NULL) {
+        rsprintf("Ready queue empty, nothing to dispatch. \n");
+        while(1);
+    }
+
     rsprintf("Scheduler dispatches: %d\n", current_running->pid);
     dispatch();
 }
