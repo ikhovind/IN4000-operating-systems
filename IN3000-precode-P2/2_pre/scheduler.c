@@ -43,12 +43,13 @@ void yield(void) {
     // switch measurement much slower
     context_switch_start = get_timer();
 
+    // save fp registers
     __asm__ volatile (
         "fxsave %0"
         : "=m" (current_running->fp_regs)
         :
         : "memory"
-    ); // save fp registers
+    );
 
     asm volatile (
         "pushal\n"        // Push all general-purpose registers onto the stack
@@ -225,6 +226,7 @@ void dispatch(void) {
  * No need to save state here, as we will never return to this process
  */
 void exit(void) {
+    rsprintf("Exiting process %d\n", current_running->pid);
     current_running->status = STATUS_EXITED;
     scheduler();
 }
@@ -237,6 +239,7 @@ void exit(void) {
  * save state
  */
 void block(pcb_t **q) {
+    rsprintf("Blocking process %d, waiting for lock\n", current_running->pid);
     current_running->status = STATUS_BLOCKED;
     pcb_t* queue_head = *q;
     if (queue_head == NULL) {
@@ -257,6 +260,7 @@ void block(pcb_t **q) {
  * last process.
  */
 void unblock(pcb_t **q) {
+    rsprintf("Giving lock to process %d\n", (*q)->pid);
     pcb_t* blocked_queue_head = *q;
     pcb_t* last_ready = current_running;
     while (last_ready->next != NULL) {

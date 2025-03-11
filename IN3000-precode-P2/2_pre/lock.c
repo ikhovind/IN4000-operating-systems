@@ -15,7 +15,7 @@ void lock_init(lock_t *l) {
 }
 
 void lock_acquire(lock_t *l) {
-    // We cannot be preempted, so this is just a simple check
+    // We cannot be preempted, so we know this is atomic
     if (l->state == UNLOCKED) {
         l->state = LOCKED;
         l->holder_id = current_running->pid;

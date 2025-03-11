@@ -35,7 +35,7 @@ kernel_entry:
 
   # Now it's up to you!
 
-  # All state is saved in yield() in the schedule
+  # All state is saved in yield() in the scheduler
   # so don't need to do much here
 
   # Push syscall argument to user stack

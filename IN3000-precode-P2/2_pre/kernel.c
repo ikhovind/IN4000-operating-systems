@@ -48,18 +48,21 @@ void _start(void) {
     current_process->previous = (i>0) ? &pcb[i-1] : NULL;
     current_process->next = (i<NUM_TOTAL-1) ? &pcb[i+1] : NULL;  
 
-    //only processes need a user stack
+    // First set up user stack, but only for processes
     if (i < NUM_PROCS) {
-      // i+1 because the stack grows downwards so the bp needs to be at the top
+      // i+1 because i starts at 0. STACK_MIN gives the bottom of the stack,
+      // therefore need to add at least 1 STACK_SIZE to get the top of first stack
       uint32_t u_sp = STACK_MIN + (i+1) * STACK_SIZE;
       current_process->base_pointer = u_sp;
       current_process->stack_pointer = u_sp;
     } else {
+      // If we are dealing with a thread then just set the user stack to 0
       current_process->base_pointer = 0;
       current_process->stack_pointer = 0;
     }
 
-    // in memory, first, come all user stacks then all kernel stacks
+    // Add NUM_PROCS to the counter, to account for each processes
+    // having two stacks
     uint32_t k_sp =  STACK_MIN + (NUM_PROCS+i+1) * STACK_SIZE;
     current_process->k_base_pointer = k_sp;
     current_process->k_stack_pointer = k_sp;
@@ -151,6 +154,7 @@ void _start(void) {
  * Also switches from user to kernel stack.
  */
 void kernel_entry_helper(int fn) {
+    rsprintf("Process %d called syscall with argument: %d\n", current_running->pid, fn);
     // save user stack
     asm volatile (
         "movl %%esp, %0\n"
@@ -173,6 +177,7 @@ void kernel_entry_helper(int fn) {
 
     // We return here when the process has been scheduled again
     // So need to restore the user stack as we saved earlier
+    // First - save the current kernel stack
     asm volatile (
         "movl %%esp, %0\n"
         "movl %%ebp, %1\n"

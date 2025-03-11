@@ -4,10 +4,6 @@
 #ifndef SCHEDULER_H
   #define SCHEDULER_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /* Includes */
   #include  "common.h"
   #include  "kernel.h"
@@ -53,9 +49,6 @@ typedef enum {
  */
   void  unblock(pcb_t **q);
 
-#ifdef __cplusplus
-}
-#endif
 #endif
 
 /* Variable to store the start time of the current context switch.

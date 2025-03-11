@@ -1,9 +1,6 @@
 /* lock.h
  * Best viewed with tabs set to 4 spaces.
  */
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #ifndef LOCK_H
   #define LOCK_H
@@ -31,7 +28,4 @@ typedef struct {
   int IsPrime(int n);
 
 
-#endif
-#ifdef __cplusplus
-}
 #endif
