@@ -63,3 +63,12 @@ This is to avoid stack issues in dispatch() during the switch to another context
 During testing we found that using any logging in the form of ``rsprintf()`` invocations during the context
 switch affected the context switch time to a very large degree. We therefore
 chose not to include any logging, to give a more realistic image of the actual time it takes for a context switch.
+
+In our measurements we found that a context switch takes around 700 clock cycles and 350 nanoseconds when running directly
+on the hardware in the lab. After the two
+lock threads and the math thread exits, this drops down to ~660 clock cycles and ~330 nanoseconds.
+
+When running in bochs, the claimed context switch time is around \~140 clock cycles and \~70 nanoseconds. After
+the two lock theads and the math thread exits, this drops down to \~78 clock cycles and \~39 nanoseconds.
+We believe that this is related to the number of clock cycles given from the ``rdtsc`` instruction in bochs
+compared to directly on hardware.
