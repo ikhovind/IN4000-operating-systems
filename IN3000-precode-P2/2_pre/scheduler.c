@@ -16,11 +16,12 @@ uint64_t context_switch_end = 0;
 
 /* Call scheduler to run the 'next' process */
 void yield(void) {
+    rsprintf("Yielding from process %d\n", current_running->pid);
 
     /* Measures time it took to perform the last context switch.
      * Prints it to screen, above all the threads and processes.
      *
-     * Print at beginning of yield, to avoid issues seen when
+     * Print at beginning of yield (using data from the previous context switch), to avoid issues seen when
      * printing later. Probably due to modifying the stack.
      *
      * check that we have initialized both variables, to avoid wrong data in the initial run
@@ -33,14 +34,15 @@ void yield(void) {
         // 2 000 MHz = 2 000 000 000 Hz
         // 2 000 000 000 / s
         // 2 000 000 000 / 10^9 ns = 2 ticks per nanosecond
-        // Therefore shift right by 1 to divide by two
+        // Therefore shift right by 1 to divide by two and get nanoseconds
         uint64_t csd_useconds = context_switch_duration >> 1;
-        scrprintf(CONTEXT_SWITCH_NS_Y, 0, "Duration of last context switch (nanoseconds): %d        ", csd_useconds);
+        scrprintf(CONTEXT_SWITCH_NS_Y, 0, "Duration of last context switch in nanoseconds, assuming 2 MHz: %d        ", csd_useconds);
     }
 
+    // No rsprintf after this point, as this makes the context
+    // switch measurement much slower
     context_switch_start = get_timer();
 
-   rsprintf("about to save fp registers \n");
     __asm__ volatile (
         "fxsave %0"
         : "=m" (current_running->fp_regs)
@@ -56,19 +58,7 @@ void yield(void) {
         :
         : "memory"
     );
-    // Save segment registers, in case they are needed.
-    // No need to push code segment, because it will always be set
-    // according to the currently running code (the code in scheduler.c)
-    __asm__ volatile (
-        "push %%ds\n"
-        "push %%es\n"
-        "push %%fs\n"
-        "push %%gs\n"
-        "push %%ss\n"
-        :
-        :
-        : "memory"
-    );
+
     // Save stack
     asm volatile (
         "movl %%esp, %0\n"
@@ -82,18 +72,6 @@ void yield(void) {
 
     // This is the label we return to after invoking dispatch()
     asm volatile ("1:");
-
-    // restore state again
-    __asm__ volatile (
-        "pop %%ss\n"
-        "pop %%gs\n"
-        "pop %%fs\n"
-        "pop %%es\n"
-        "pop %%ds\n"
-        :
-        :
-        : "memory"
-    );
 
     asm volatile (
         "popfl\n"
@@ -137,7 +115,7 @@ void rotate_round_robin(void) {
     pcb_t* old = 0;
     pcb_t* iterator = current_running;
 
-    // It is doubly linked, to handle the pointers going backwards
+    // It is doubly linked, so handle the pointers going backwards
     while (iterator != NULL) {
         if (old != 0) {
             iterator->previous = old;
@@ -168,30 +146,25 @@ void remove_first_element(void) {
 void scheduler(void) {
     switch (current_running->status) {
         case STATUS_FIRST_TIME:
-            rsprintf("Scheduler entering case first time \n");
+            // In this case we just dispatch normally
             break;
         case STATUS_READY: // do nothing
-            rsprintf("Scheduler entering case ready \n");
             rotate_round_robin();
             break;
         case STATUS_BLOCKED:
-            rsprintf("Scheduler entering case blocked \n");
             remove_first_element();
             break;
         case STATUS_EXITED:
-            rsprintf("Scheduler entering case exited \n");
             remove_first_element();
     }
-    /* catch exception when ready queue is empty (hangs) 
+    /* catch exception when ready queue is empty (hangs)
      * NOTE: This will never happen in this case because there will always be something running.
      *       Still nice to have.
      */
     if (current_running == NULL) {
-        rsprintf("Ready queue empty, nothing to dispatch. \n");
         while(1);
     }
 
-    rsprintf("Scheduler dispatches: %d\n", current_running->pid);
     dispatch();
 }
 
@@ -200,13 +173,14 @@ void scheduler(void) {
  * scheduler_entry, in entry.S).
  */
 void dispatch(void) {
-    // If it is the first time, set the status to ready and user stack for processes, kernel stack for threads
+    // If it is the first time, set the status to ready,
+    // then switch to the user stack for processes or the kernel stack for threads
     if (current_running->status == STATUS_FIRST_TIME) {
         current_running->status = STATUS_READY;
         if (current_running->type == PROCESS) {
             asm volatile (
-                "movl %0, %%esp\n\t"
-                "movl %1, %%ebp\n\t"
+                "movl %0, %%esp\n"
+                "movl %1, %%ebp\n"
                 :
                 : "r" (current_running->stack_pointer), "r" (current_running->base_pointer)
                 : "memory"
@@ -214,21 +188,20 @@ void dispatch(void) {
         }
         else {
             asm volatile (
-                "movl %0, %%esp\n\t"
-                "movl %1, %%ebp\n\t"
+                "movl %0, %%esp\n"
+                "movl %1, %%ebp\n"
                 :
                 : "r" (current_running->k_stack_pointer), "r" (current_running->k_base_pointer)
                 : "memory"
             );
         }
     }
-    // If it is not the first time, we need to switch to the associated kernel stack, in order
-    // to restore state
+    // If it is not the first time, we need to switch to the associated kernel stack for both
+    // processes and threads, in order to restore state
     else {
-    // Restore the stack from PCB
         asm volatile (
-            "movl %0, %%esp\n\t"
-            "movl %1, %%ebp\n\t"
+            "movl %0, %%esp\n"
+            "movl %1, %%ebp\n"
             :
             : "r" (current_running->k_stack_pointer), "r" (current_running->k_base_pointer)
             : "memory"
@@ -236,10 +209,10 @@ void dispatch(void) {
     }
 
 
-    // This will either jump to the start of the process (if it is the first time), or back to yield
-    // in order to restore state
+    // This will either jump to the start of the process (if it is the first time), or back to
+    // the label in yield() in order to restore state
     asm volatile (
-        "jmp *%0\n\t"
+        "jmp *%0\n"
         :
         : "r" (current_running->instruction_pointer)
         : "memory"
