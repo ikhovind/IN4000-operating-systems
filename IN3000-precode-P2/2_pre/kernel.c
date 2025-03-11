@@ -83,13 +83,13 @@ void _start(void) {
   rsprintf("Initializing process1... \n");
   current = &pcb[0];
   current->type = PROCESS;
-  current->instruction_pointer = (void*) 0x10000;
+  current->instruction_pointer = (void*) PROC1_ADDR;
   //
   //init process2
   rsprintf("Initializing process2... \n");
   current = &pcb[1];
   current->type = PROCESS;
-  current->instruction_pointer = (void*) 0x12000;
+  current->instruction_pointer = (void*) PROC2_ADDR;
 
   //init clock_thread
   rsprintf("Initializing clockthread... \n");
