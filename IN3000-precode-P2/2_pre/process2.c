@@ -12,16 +12,19 @@ static int rec(int n);
 
 int main(void)
 {
+  rsprintf("!!! Process 2 launched \n");
   int i;
-
+  rsprintf("-> int i initialized \n");
   for (i = 0; i <= 100; i++)
     {
       scrprintf(10, 0, "Did you know that 1 + ... + %d = %d", i, rec(i));
+      rsprintf("Did you know that 1 + ... + %d = %d", i, rec(i));
       print_counter(FALSE);
       delay(DELAY_VAL);
       yield();
     }
   print_counter(TRUE);
+  rsprintf("process 2 calls exit()");
   exit();
 
   return 0;

@@ -9,12 +9,14 @@
   #include  "kernel.h"
 
 /* Constants */
-enum {
-  STATUS_FIRST_TIME  = 0,
-  STATUS_READY,
-  STATUS_BLOCKED,
-  STATUS_EXITED
-};
+typedef enum {
+    EAX,
+    EBX,
+    ECX,
+    EDX,
+    ESP,
+    EBP,
+} general_register_t;
 
 
 /* Prototypes */
@@ -33,10 +35,11 @@ enum {
 /* Dispatch next process */
   void  dispatch(void);
 
-/* Set status = STATUS_EXITED and call scheduler_entry() which will remove the
- * job from the ready queue and pick next process to run.
- */
-  void  exit(void);
+
+    /* Set status = STATUS_EXITED and call scheduler() which will remove the
+    * job from the ready queue and pick next process to run.
+    */
+    void exit(void);
 
 /* Remove current running from ready queue and insert it into 'q'.
  */
@@ -45,4 +48,11 @@ enum {
 /* Move first process in 'q' into the ready queue
  */
   void  unblock(pcb_t **q);
+
 #endif
+
+/* Variable to store the start time of the current context switch.
+ * Will be used to measure the total time a context switch takes.
+ */
+extern uint64_t context_switch_start;
+extern uint64_t context_switch_end;

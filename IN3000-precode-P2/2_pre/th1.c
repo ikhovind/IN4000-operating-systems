@@ -19,6 +19,7 @@ static void print_counter(void);
  * scheduler should never run out of processes.
  */
 void clock_thread(void) {
+  rsprintf("Clockthread launched \n");
   unsigned int time;
   unsigned long long int ticks;
   unsigned int start_time;

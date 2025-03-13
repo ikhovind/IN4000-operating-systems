@@ -24,6 +24,7 @@ static void print_counter(void);
 
 int main(void)
 {
+  rsprintf("!!! Process 1 launched \n");
   int locx = 80, locy = 1;
 
   while (1)
@@ -50,6 +51,7 @@ static void print_counter(void)
   static int counter = 0;
 
   scrprintf(23, 0, "Process 1 (Plane)     : %d", counter++);
+  //rsprintf("Process 1 (Plane)     : %d \n", counter);
 }
 
 /* draw plane */

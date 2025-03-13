@@ -108,7 +108,7 @@ image: createimage bootblock kernel process1 process2
 # Put the image on the usb (these two stages are independent, as both
 # vmware and bochs can run using only the image file stored on the harddisk)	
 boot: image
-	dd if=./image of=/dev/sdb bs=512
+	dd if=./image of=/dev/sda bs=512
 
 # Figure out dependencies, and store them in the hidden file .depend
 depend: .depend

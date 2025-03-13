@@ -16,11 +16,16 @@ enum {
 
 /* Typedefs */
 typedef struct {
+    uint8_t state;
+    int8_t holder_id;
+    pcb_t *blocked_queue;
 } lock_t;
 
 /* Prototypes */
   void lock_init(lock_t *);
   void lock_acquire(lock_t *);
   void lock_release(lock_t *);
+  int IsPrime(int n);
+
 
 #endif
