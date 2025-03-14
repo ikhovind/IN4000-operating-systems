@@ -57,6 +57,97 @@
 
 
     \section{Low level design}
+    \subsection{Interrupt handler}
+    Develop an interrupt handler that invokes the scheduler. This interrupt will be triggered once every 10ms by a timer.
+    Though this kernel is preemptive the yield() call should still work correctly.
+
+
+    \subsubsection{Timer interrupt entry point}
+    \begin{quote}
+        You need to implement the code for the timer interrupt entry point (in
+        entry.S
+        \begin{itemize}
+            \item Save and restore the context
+            \item Switch between user and kernel stack
+        \end{itemize}
+    \end{quote}
+    
+    \subsubsection{Critical sections}
+        \begin{quote}
+        Some parts of the kernel must not be interrupted
+        updates of shared data for instance
+        \begin{itemize}
+            \item Part of your job is to identify these places and to
+            protect them
+
+            \item Generally – better to protect too much than too little
+            (but protection costs)
+            \end{itemize}
+        \end{quote}
+
+    \subsubsection{interrupt descriptor tables}
+    We should define what are they and how are they used.
+
+    \subsection{System calls}
+    Use a software interrupt to perform system calls. All of this code is actually given to you as a template. 
+    The system calls (available to processes) that are already implemented are yield(), getpid() and exit().
+    You are required to ensure that these system calls perform correctly even in the presence of the timer interrupt.
+    The synchronization primitives for mutual exclusion: lock\_acquire() and lock\_release() should continue to work in
+    the presence of preemptive scheduling. Note that these two calls are used only for threads.
+
+    \subsection{Synchronization primitives}
+
+
+
+    You have to design data structures for semaphores
+    and condition variables
+
+    Empty structures are defined in thread.h
+
+    \subsubsection{Updates to the locks}
+    \begin{quote}
+
+    Modify lock\_acquire(), lock\_release(), etc. to deal with preemptive
+    scheduling
+        \begin{itemize}
+            \item Critical regions (enter\_critical, leave\_critical in entry.S)
+        \end{itemize}
+    \end{quote}
+    \subsubsection{Condition variables}
+    You need to add condition variable calls to the synchronization primitives.
+    These should not rely on other primitives like semaphore calls.
+
+    \begin{quote}
+        To implement condition variables, you will need to add two new calls in the kernel
+        (the code will end up in thread.c). Also, both condition variable calls and mutual
+        exclusion calls should work correctly in the presence of preemptive scheduling.
+        Implement this as a Mesa-style monitor. You need again to review the techniques
+        discussed in class.
+    \end{quote}
+
+    \paragraph{Mesa-style monitor}\mbox{}\\
+    What is this, how will we implement it? askj
+
+    \subsubsection{Barrier}
+    You must implement a reusable barrier using condition variables.
+
+    \begin{quote}
+        A barrier is a synchronization mechanism where
+        several threads can be “realigned”, that is, once
+        they leave the barrier, they will all be in the same
+        stage of execution
+    \end{quote}
+
+    \begin{quote}
+        What happens when one thread manages to call
+        barrier\_wait() before all the other threads have been
+        unblocked on that same barrier?
+    \end{quote}
+
+    \subsubsection{Semaphores}
+    You also need to add semaphore calls to the synchronization primitives.
+    These should not rely on other primitives like condition variable calls.
+
 
 \end{document}
 
