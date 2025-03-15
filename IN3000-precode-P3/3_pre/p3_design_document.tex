@@ -61,8 +61,27 @@
     Develop an interrupt handler that invokes the scheduler. This interrupt will be triggered once every 10ms by a timer.
     Though this kernel is preemptive the yield() call should still work correctly.
 
+    By writing to port 40h, we can set the number of system ticks for each interval of Timer 0.
+    The associated gate descriptor is set up in in kernel.c. Here we set the interrupt handler
+    to be the irq0\_handler function from entry.S.
+
+    What is the fake\_irq7\_entry function? I don't understand spurious interrupts.
 
     \subsubsection{Timer interrupt entry point}
+    Every 10ms, the timer interrupt will be triggered. This will halt execution of the
+    currently running process, and jump to the associated interrupt handler, which is
+    set up as described above.
+
+    The timer interrupt handler is defined in entry.S. The first thing this function
+    has to do is switch to the kernel stack and save the state of the currently running
+    process. This is a critical section, so the handler must disable interrupts before
+    switching stacks. Interrupts will be enabled again when the scheduler is done modifying
+    global state, this happens at the end of the handler, as we will return to this function
+    when a process is dispatched. After disabling interrupts, we will hand control over to
+    the kernel. This is done by invoking \texttt{scheduler\_entry} from entry.S. This
+    saves the state of the currently running process, and invokes \texttt{scheduler}.
+    This hands control over to the OS, which is free to schedule a new process.
+
     \begin{quote}
         You need to implement the code for the timer interrupt entry point (in
         entry.S
@@ -71,6 +90,9 @@
             \item Switch between user and kernel stack
         \end{itemize}
     \end{quote}
+
+    After the process state has been saved, the handler is ready to hand control over
+    to the kernel.
     
     \subsubsection{Critical sections}
         \begin{quote}
@@ -126,6 +148,9 @@
     \end{quote}
 
     \paragraph{Mesa-style monitor}\mbox{}\\
+    A monitor is a construct which is used to abstract away logic for mutual exclusion to a
+    shared resource. 
+
     What is this, how will we implement it? askj
 
     \subsubsection{Barrier}
