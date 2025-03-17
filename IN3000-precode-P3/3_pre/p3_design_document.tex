@@ -148,31 +148,36 @@
     Empty structures are defined in thread.h
 
     \subsubsection{Updates to the locks}
-    \begin{quote}
+    A lock is a shared resource, therefore it should only be accessed in a ciritcal region that is kept as brief as possible. \\
+    In this single core environment there is no need for an atomic instruction like cmpxchg when testing the status of a lock. 
+    Simply entering a critical region and therefore disabling interrupts is enough here. \\
+    There is also no need for spinning. Once the thread is blocked it will only be scheduled again after obtaining ownership of the lock. 
 
-    Modify lock\_acquire(), lock\_release(), etc. to deal with preemptive
-    scheduling
-        \begin{itemize}
-            \item Critical regions (enter\_critical, leave\_critical in entry.S)
-        \end{itemize}
-    \end{quote}
     \subsubsection{Condition variables}
-    You need to add condition variable calls to the synchronization primitives.
-    These should not rely on other primitives like semaphore calls.
+    \textbf{Init(condition)} \\
+    IS IT ALSO THE CALLERS RESPONSIBILITY TO INITIALISE CONDITIONS ONLY ONCE?? LIKE LOCKS...
+    Condition variables are initialized like a queue of pcbs. Therefore, the pointer will be simply set to zero, as the queue is empty on initialisation. 
 
-    \begin{quote}
-        To implement condition variables, you will need to add two new calls in the kernel
-        (the code will end up in thread.c). Also, both condition variable calls and mutual
-        exclusion calls should work correctly in the presence of preemptive scheduling.
-        Implement this as a Mesa-style monitor. You need again to review the techniques
-        discussed in class.
-    \end{quote}
+    \textbf{Wait(lock, condition)} \\
+    This function assumes that the lock is held (lock-acquire has been called before). \\
+    Then the critical section is entered because a condition is a shared resource and it needs to be accessed now. 
+    The current thread is put in the condition queue and then frees the lock protecting it.
+    Afterwards it blocks. \\
+    When the thread is scheduled again, it needs to re-acquire the condition lock because a thread ahead
+    in the ready could have acquired it in the time between it being signaled and then actually scheduled. \\
+    Then the critical section is exited and the condition can be re-checked.
 
-    \paragraph{Mesa-style monitor}\mbox{}\\
-    A monitor is a construct which is used to abstract away logic for mutual exclusion to a
-    shared resource. 
+    \textbf{Signal(condition)} \\
+    This function simply calls unblock(condition) in a critical section because the condition is a shared resource. \\
+    Note that the signaled thread is not run immediately because this is a mesa style monitor 
+    which is easier to implement with existing scheduling policies.
+    This means the condition must be re-checked upon wakeup because it could have been violated while the thread was 
+    in the ready queue!
 
-    What is this, how will we implement it? askj
+    \textbf{Broadcast(condition)} \\
+    Similar to signal, this function calls unblock(condition) for as long as there are elements in the queue. \\
+    To avoid being preempted before being able to correctly unblock them all, this also happens within a critical section. 
+    
 
     \subsubsection{Barrier}
     You must implement a reusable barrier using condition variables.
