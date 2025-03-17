@@ -72,7 +72,7 @@
     currently running process, and jump to the associated interrupt handler, which is
     set up as described above.
 
-    The timer interrupt handler is defined in entry.S. The first thing this function
+    The timer interrupt handler is defined in entry.S as \texttt{irq0\_entry}. The first thing this function
     has to do is switch to the kernel stack and save the state of the currently running
     process. This is a critical section, so the handler must disable interrupts before
     switching stacks. Interrupts will be enabled again when the scheduler is done modifying
@@ -83,6 +83,20 @@
     This hands control over to the OS, which is free to schedule a new process.
 
     \subsubsection{Critical sections}
+    Since our kernel will be preemptive, we will now need to make sure that certain
+    parts of the kernal cannot be interrupted. The only way for one of our processes
+    to be preempted is by the timer interrupt, so we can protect from this by disabling
+    interrupts. This is done by calling the \texttt{enter\_critical} function found in
+    entry.S.
+
+    We should protect as little as possible. need to protect regions where the following
+    happens:
+    1
+    2
+    3
+    4
+    etc.
+
         \begin{quote}
         Some parts of the kernel must not be interrupted
         updates of shared data for instance
