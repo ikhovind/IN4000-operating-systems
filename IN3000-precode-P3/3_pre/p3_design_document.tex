@@ -82,18 +82,6 @@
     saves the state of the currently running process, and invokes \texttt{scheduler}.
     This hands control over to the OS, which is free to schedule a new process.
 
-    \begin{quote}
-        You need to implement the code for the timer interrupt entry point (in
-        entry.S
-        \begin{itemize}
-            \item Save and restore the context
-            \item Switch between user and kernel stack
-        \end{itemize}
-    \end{quote}
-
-    After the process state has been saved, the handler is ready to hand control over
-    to the kernel.
-    
     \subsubsection{Critical sections}
         \begin{quote}
         Some parts of the kernel must not be interrupted
@@ -111,11 +99,12 @@
     We should define what are they and how are they used.
 
     \subsection{System calls}
-    Use a software interrupt to perform system calls. All of this code is actually given to you as a template. 
-    The system calls (available to processes) that are already implemented are yield(), getpid() and exit().
-    You are required to ensure that these system calls perform correctly even in the presence of the timer interrupt.
-    The synchronization primitives for mutual exclusion: lock\_acquire() and lock\_release() should continue to work in
-    the presence of preemptive scheduling. Note that these two calls are used only for threads.
+    Software interrupts are interrupts which are triggered by a process running on the CPU.
+    This is done by executing the \texttt{int \$48} instruction. This will trap to our
+    \texttt{syscall\_entry} function in entry.S which we have placed at index 48 in the
+    interrupt description table. To make sure that the interrupts work correctly even
+    in the presence of the timer interrupt, the first thing the \texttt{syscall\_entry}
+    function does is to enter a critical section.
 
     \subsection{Synchronization primitives}
 
