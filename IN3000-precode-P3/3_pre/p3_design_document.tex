@@ -52,7 +52,29 @@
     \end{titlepage}
 
     \section{Introduction}
+    In this exercise we will iterate on the kernel we developed in P2, and
+    add support for preemtive scheduling. This means that we will have to
+    take the possibilty of an execution unit being preempted into account.
 
+    When adding preemptive scheduling this also changes the requirements for our
+    lock functions \texttt{lock\_acquire} and \texttt{lock\_release}. These now
+    have to take into account that the thread being executed can be preempted,
+    meaning that they have to disable and re-enable interrupts. We also have
+    to add conditional variable and semaphore calls to the synchronization
+    primitives. This allows us to separate the readers and writers of a protected
+    resource, as well as notifying waiting threads when a given resource is available.????????
+
+    This project will help us learn more about how requirements change when
+    moving from a non-preemptive to a preemptive kernel. In addition, we
+    will learn more about synchronization constructs, and how critical
+    regions and shared variables are protected, even when a thread can
+    be preempted by the kernel at any point.
+
+    This project will help us learn more about how requirements change when
+    moving from a non-preemptive to a preemptive kernel. In addition, we
+    will learn more about synchronization constructs, and how critical
+    regions and shared variables are protected, even when a thread can
+    be preempted by the kernel at any point.
     \section{High level design}
 
 
@@ -91,23 +113,19 @@
 
     We should protect as little as possible. need to protect regions where the following
     happens:
-    1
-    2
-    3
-    4
-    etc.
-
-        \begin{quote}
-        Some parts of the kernel must not be interrupted
-        updates of shared data for instance
-        \begin{itemize}
-            \item Part of your job is to identify these places and to
-            protect them
-
-            \item Generally – better to protect too much than too little
-            (but protection costs)
+    \begin{itemize}
+        \item Modifying shared state
+            \begin{itemize}
+                \item Setting \texttt{current\_running}
+                \item Switching stacks
+                \item Restoring the state of a previously running process
             \end{itemize}
-        \end{quote}
+        \item Reading shared state
+            \begin{itemize}
+                \item Saving the state of the currently running process
+            \end{itemize}
+        \item Acquiring locks
+    \end{itemize}
 
     \subsubsection{interrupt descriptor tables}
     We should define what are they and how are they used.
