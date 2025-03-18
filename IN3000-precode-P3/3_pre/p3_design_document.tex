@@ -139,14 +139,6 @@
     function does is to enter a critical section.
 
     \subsection{Synchronization primitives}
-
-
-
-    You have to design data structures for semaphores
-    and condition variables
-
-    Empty structures are defined in thread.h
-
     \subsubsection{Updates to the locks}
     A lock is a shared resource, therefore it should only be accessed in a ciritcal region that is kept as brief as possible. \\
     In this single core environment there is no need for an atomic instruction like cmpxchg when testing the status of a lock. 
@@ -180,24 +172,55 @@
     
 
     \subsubsection{Barrier}
-    You must implement a reusable barrier using condition variables.
+    A barrier realigns threads by halting their execution until a specified number of threads has reached that point. 
+    Therefore a barrier must contain a positive value, indicating on how many more threads to wait on. 
+    It must also hold a list of all the waiting threads to be able to correctly move them all back in the ready queue in one go.
 
-    \begin{quote}
-        A barrier is a synchronization mechanism where
-        several threads can be “realigned”, that is, once
-        they leave the barrier, they will all be in the same
-        stage of execution
-    \end{quote}
+    \textbf{Barrier-init(barrier, n)} \\
+    In the beginning, there are no threads blocked so the list is initialised with NULL. \\
+    Also, the counter is set to n as there are n threads that still need to reach this barrier. \\
+    This does not need to happen within a critical section because it is the callers responsibility
+    to make sure a barrier is only initialised once. 
 
-    \begin{quote}
-        What happens when one thread manages to call
-        barrier\_wait() before all the other threads have been
-        unblocked on that same barrier?
-    \end{quote}
+    \textbf{Barrier-wait(barrier)} \\
+    The barrier is a shared resource, therefore this needs to happen in a critical section. \\
+    First, the counter is decreased. If it is still above zero, the thread blocks itself. \\
+    If it is zero, firstly the counter needs to be set to the amount of threads in the list +1.
+    Then all threads in the list need to be unblocked, before execution resumes.
+
+    It would be fatal if one thread manages to call barrier-wait() before all the other threads
+    have been unblocked. 
+    This would lead to the thread in the "old" barrier not continuing and messing up the alignment. 
+    Luckily this can be avoided by moving all threads to the ready queue within
+    the critical section and therefore allowing them safely start from behind the barrier. 
+
 
     \subsubsection{Semaphores}
-    You also need to add semaphore calls to the synchronization primitives.
-    These should not rely on other primitives like condition variable calls.
+    Semaphores allow n threads to access the resource. 
+    In that way they kind of work like a mutex but the unlocked value is not capped at 1. 
+
+    \textbf{Semaphore-init(semaphore, n)} \\
+    The value of the semaphore is set to n. \\
+    This does not need to happen within a critical section because it is the callers responsibility
+    to make sure a barrier is only initialised once. 
+
+    \textbf{Semaphore-down(semaphore)} \\
+    Because a semaphore is a shared resource this needs to happen in a critical section. \\
+    Here, the value of the semaphore is decremented if it is above zero. 
+    Then the program can proceed. \\
+    If the semaphore is exhausted, the thread needs to enter the blocked queue, like with locks. \\
+    One important note is that the capacity of the semaphore (its initial value) is only being stored
+    implicitly by the amount of threads holding the resource. Therefore race conditions can absolutely
+    mess this up, so it is very important to do this in a critical section or similar.
+    
+    \textbf{Semaphore-up(semaphore)} \\
+    Because a semaphore is a shared resource this needs to happen in a critical section. \\
+    If there is a thread in the blocked queue, it should be unblocked before the value of 
+    the semaphore is increased (because there should only be threads queued up, if the value
+    of the semaphore is 0). \\
+    Otherwise the value is simply incremented and execution continues.
+    It is a very similar implementation to locks that, again, does not use operations like
+    cmpxchg because we are operating in a single core setting. 
 
 
 \end{document}
