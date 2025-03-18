@@ -62,7 +62,8 @@
     meaning that they have to disable and re-enable interrupts. We also have
     to add conditional variable and semaphore calls to the synchronization
     primitives. This allows us to separate the readers and writers of a protected
-    resource, as well as notifying waiting threads when a given resource is available.????????
+    resource, as well as notifying waiting threads when a given resource is available
+    or at least has been changed. 
 
     This project will help us learn more about how requirements change when
     moving from a non-preemptive to a preemptive kernel. In addition, we
@@ -75,7 +76,9 @@
     will learn more about synchronization constructs, and how critical
     regions and shared variables are protected, even when a thread can
     be preempted by the kernel at any point.
+
     \section{High level design}
+    \subsection{Interrupt Handling}
 
     \subsection{Synchronization primitives}
     These can only be used by kernel threads in this project. 
