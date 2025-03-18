@@ -71,12 +71,6 @@
     regions and shared variables are protected, even when a thread can
     be preempted by the kernel at any point.
 
-    This project will help us learn more about how requirements change when
-    moving from a non-preemptive to a preemptive kernel. In addition, we
-    will learn more about synchronization constructs, and how critical
-    regions and shared variables are protected, even when a thread can
-    be preempted by the kernel at any point.
-
     \section{High level design}
     \subsection{Interrupt Handling}
     In order to make the kernel preemptive, we need to add a regular interrupt,
@@ -220,6 +214,7 @@
         \item Blocking on a condition variable
         \item Signaling or broadcasting a condition variable
         \item Incrementing or decrementing a semaphore
+        \item Waiting on a barrier
     \end{itemize}
 
     \subsection{System calls}
