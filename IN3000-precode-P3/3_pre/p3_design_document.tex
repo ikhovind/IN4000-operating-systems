@@ -63,7 +63,7 @@
     to add conditional variable and semaphore calls to the synchronization
     primitives. This allows us to separate the readers and writers of a protected
     resource, as well as notifying waiting threads when a given resource is available
-    or at least has been changed. 
+    or at least has been changed.
 
     This project will help us learn more about how requirements change when
     moving from a non-preemptive to a preemptive kernel. In addition, we
@@ -96,33 +96,33 @@
     process/thread is preempted/dispatched.
 
     \subsection{Synchronization primitives}
-    These can only be used by kernel threads in this project. 
-    Because the operating system could preempt a thread at any point during execution now 
+    These can only be used by kernel threads in this project.
+    Because the operating system could preempt a thread at any point during execution now
     we need to protect synchronization primitives against race conditions.
     In this single core environment this happens through critical sections, which are sections
-    that disable interrupt for a short amount of time while accessing shared resources. 
+    that disable interrupt for a short amount of time while accessing shared resources.
     The only exception is initialisation where it is the users responsibility to ensure that
-    it only happends once. 
+    it only happends once.
 
     A lock is a simple variable that can be set to locked and unlocked and holds a blocked queue
-    of threads waiting to acquire it afterwards. The most important modification to locks in 
-    non-preemptive operating systems is that acquiring and releasing has to happen in a 
-    critical section now. 
+    of threads waiting to acquire it afterwards. The most important modification to locks in
+    non-preemptive operating systems is that acquiring and releasing has to happen in a
+    critical section now.
 
-    Semaphores are very similar to locks, however they can allow N threads to take hold of a resource. 
+    Semaphores are very similar to locks, however they can allow N threads to take hold of a resource.
     They also hold a wait queue to avoid starvation.
 
     Condition variables are pretty much a queue with a lock.
-    Here, they are implemented as a mesa-style monitor, meaning signaled threads are put 
-    in the ready queue instead of run immediately. This is easier to implement with 
+    Here, they are implemented as a mesa-style monitor, meaning signaled threads are put
+    in the ready queue instead of run immediately. This is easier to implement with
     exisiting scheduling policies but requires threads to re-check condition upon wakeup.
     Wait() requires the thread to hold the lock for the queue in order to insert it, unlock
     the queue and then block the thread. The thread is then later woken up by signal() or broadcast().
-    
+
     The last synchronization primitive this operating system offers is a barrier.
     It gives threads the possibility to realign at a fixed point.
     If called, barrier\_wait() blocks up to n-1 threads from proceeding until all n threads pass it.
-    Only then are all the threads put back in the ready queue. 
+    Only then are all the threads put back in the ready queue.
 
     \section{Low level design}
     \subsection{Interrupt handler}
@@ -232,89 +232,89 @@
 
     \subsection{Synchronization primitives}
     \subsubsection{Updates to the locks}
-    A lock is a shared resource, therefore it should only be accessed in a ciritcal region that is kept as brief as possible. \\
-    In this single core environment there is no need for an atomic instruction like cmpxchg when testing the status of a lock. 
-    Simply entering a critical region and therefore disabling interrupts is enough here. \\
-    There is also no need for spinning. Once the thread is blocked it will only be scheduled again after obtaining ownership of the lock. 
+    A lock is a shared resource, therefore it should only be accessed in a ciritcal region that is kept as brief as possible.
+    In this single core environment there is no need for an atomic instruction like cmpxchg when testing the status of a lock.
+    Simply entering a critical region and therefore disabling interrupts is enough here.
+    There is also no need for spinning. Once the thread is blocked it will only be scheduled again after obtaining ownership of the lock.
 
     \subsubsection{Condition variables}
     \textbf{Init(condition)} \\
     It is the callers responsibility to make sure condition variables are only initialised once,
-    therefore this does not happen within a critical section. 
-    Condition variables are initialized like a queue of pcbs. 
-    Therefore, the pointer will be simply set to null, as the queue is empty on initialisation. 
+    therefore this does not happen within a critical section.
+    Condition variables are initialized like a queue of pcbs.
+    Therefore, the pointer will be simply set to null, as the queue is empty on initialisation.
 
     \textbf{Wait(lock, condition)} \\
-    This function assumes that the lock is held (lock-acquire has been called before). \\
-    Then the critical section is entered because a condition is a shared resource and it needs to be accessed now. 
+    This function assumes that the lock is held (lock-acquire has been called before).
+    Then the critical section is entered because a condition is a shared resource and it needs to be accessed now.
     The current thread is put in the condition queue and then frees the lock protecting it.
     Afterwards it blocks. \\
     When the thread is scheduled again, it needs to re-acquire the condition lock because a thread ahead
-    in the ready could have acquired it in the time between it being signaled and then actually scheduled. \\
+    in the ready could have acquired it in the time between it being signaled and then actually scheduled.
     Then the critical section is exited and the condition can be re-checked.
 
     \textbf{Signal(condition)} \\
-    This function simply calls unblock(condition) in a critical section because the condition is a shared resource. \\
-    Note that the signaled thread is not run immediately because this is a mesa style monitor 
+    This function simply calls unblock(condition) in a critical section because the condition is a shared resource.
+    Note that the signaled thread is not run immediately because this is a mesa style monitor
     which is easier to implement with existing scheduling policies.
-    This means the condition must be re-checked upon wakeup because it could have been violated while the thread was 
+    This means the condition must be re-checked upon wakeup because it could have been violated while the thread was
     in the ready queue!
 
     \textbf{Broadcast(condition)} \\
-    Similar to signal, this function calls unblock(condition) for as long as there are elements in the queue. \\
-    To avoid being preempted before being able to correctly unblock them all, this also happens within a critical section. 
-    
+    Similar to signal, this function calls unblock(condition) for as long as there are elements in the queue.
+    To avoid being preempted before being able to correctly unblock them all, this also happens within a critical section.
+
 
     \subsubsection{Barrier}
-    A barrier realigns threads by halting their execution until a specified number of threads has reached that point. 
-    Therefore a barrier must contain a positive value, indicating on how many more threads to wait on. 
+    A barrier realigns threads by halting their execution until a specified number of threads has reached that point.
+    Therefore a barrier must contain a positive value, indicating on how many more threads to wait on.
     It must also hold a list of all the waiting threads to be able to correctly move them all back in the ready queue in one go.
 
     \textbf{Barrier-init(barrier, n)} \\
-    In the beginning, there are no threads blocked so the list is initialised with NULL. \\
-    Also, the counter is set to n as there are n threads that still need to reach this barrier. \\
+    In the beginning, there are no threads blocked so the list is initialised with NULL.
+    Also, the counter is set to n as there are n threads that still need to reach this barrier.
     This does not need to happen within a critical section because it is the callers responsibility
-    to make sure a barrier is only initialised once. 
+    to make sure a barrier is only initialised once.
 
     \textbf{Barrier-wait(barrier)} \\
-    The barrier is a shared resource, therefore this needs to happen in a critical section. \\
-    First, the counter is decreased. If it is still above zero, the thread blocks itself. \\
+    The barrier is a shared resource, therefore this needs to happen in a critical section.
+    First, the counter is decreased. If it is still above zero, the thread blocks itself.
     If it is zero, firstly the counter needs to be set to the amount of threads in the list +1.
     Then all threads in the list need to be unblocked, before execution resumes.
 
     It would be fatal if one thread manages to call barrier-wait() before all the other threads
-    have been unblocked. 
-    This would lead to the thread in the "old" barrier not continuing and messing up the alignment. 
+    have been unblocked.
+    This would lead to the thread in the "old" barrier not continuing and messing up the alignment.
     Luckily this can be avoided by moving all threads to the ready queue within
-    the critical section and therefore allowing them safely start from behind the barrier. 
+    the critical section and therefore allowing them safely start from behind the barrier.
 
 
     \subsubsection{Semaphores}
-    Semaphores allow n threads to access the resource. 
-    In that way they kind of work like a mutex but the unlocked value is not capped at 1. 
+    Semaphores allow n threads to access the resource.
+    In that way they kind of work like a mutex but the unlocked value is not capped at 1.
 
-    \textbf{Semaphore-init(semaphore, n)} \\
-    The value of the semaphore is set to n. \\
+    \textbf{Semaphore-init(semaphore, n)}\\
+    The value of the semaphore is set to n.
     This does not need to happen within a critical section because it is the callers responsibility
-    to make sure a barrier is only initialised once. 
+    to make sure a barrier is only initialised once.
 
-    \textbf{Semaphore-down(semaphore)} \\
-    Because a semaphore is a shared resource this needs to happen in a critical section. \\
-    Here, the value of the semaphore is decremented if it is above zero. 
-    Then the program can proceed. \\
-    If the semaphore is exhausted, the thread needs to enter the blocked queue, like with locks. \\
+    \textbf{Semaphore-down(semaphore)}\\
+    Because a semaphore is a shared resource this needs to happen in a critical section.
+    Here, the value of the semaphore is decremented if it is above zero.
+    Then the program can proceed.
+    If the semaphore is exhausted, the thread needs to enter the blocked queue, like with locks.
     One important note is that the capacity of the semaphore (its initial value) is only being stored
     implicitly by the amount of threads holding the resource. Therefore race conditions can absolutely
     mess this up, so it is very important to do this in a critical section or similar.
-    
-    \textbf{Semaphore-up(semaphore)} \\
-    Because a semaphore is a shared resource this needs to happen in a critical section. \\
-    If there is a thread in the blocked queue, it should be unblocked before the value of 
+
+    \textbf{Semaphore-up(semaphore)}
+    Because a semaphore is a shared resource this needs to happen in a critical section.
+    If there is a thread in the blocked queue, it should be unblocked before the value of
     the semaphore is increased (because there should only be threads queued up, if the value
-    of the semaphore is 0). \\
+    of the semaphore is 0).
     Otherwise the value is simply incremented and execution continues.
     It is a very similar implementation to locks that, again, does not use operations like
-    cmpxchg because we are operating in a single core setting. 
+    cmpxchg because we are operating in a single core setting.
 
 
 \end{document}
