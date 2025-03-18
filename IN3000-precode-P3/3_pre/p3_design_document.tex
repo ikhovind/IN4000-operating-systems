@@ -111,14 +111,43 @@
 
     \section{Low level design}
     \subsection{Interrupt handler}
-    Develop an interrupt handler that invokes the scheduler. This interrupt will be triggered once every 10ms by a timer.
-    Though this kernel is preemptive the yield() call should still work correctly.
+    \subsubsection{Setting up interrupt handling}
+    The actual setup of the interrupt handler is given to us in the precode
+    so we will not go into great detail, but here is a brief overview of what
+    happens:
 
-    By writing to port 40h, we can set the number of system ticks for each interval of Timer 0.
-    The associated gate descriptor is set up in in kernel.c. Here we set the interrupt handler
-    to be the irq0\_handler function from entry.S.
+    In order for the CPU to know what to do when an interrupt is triggered,
+    we need to set up the programmable interrupt controller and the
+    interrupt descriptor table.
 
-    What is the fake\_irq7\_entry function? I don't understand spurious interrupts.
+    The interrupt descriptor table is a data structure that contains information
+    needed by the CPU to handle interrupts. This includes the address of the
+    interrupt service routine that should be called when an interrupt is triggered,
+    as well as other information such as the the privilege level. The location of
+    the interrupt descriptor table is stored in the IDTR register.
+
+    In order to set up the programmable interrupt controller, we need to write
+    to the PIC's command and data ports. This is done using the
+    CPU's \texttt{out} command, writing to port \texttt{0x20} - \texttt{0x21} for
+    the master PIC, and \texttt{0xA0} - \texttt{0xA1} for the slave PIC. This
+    setup takes care of setting the offset of the IRQ lines, allowing us
+    to connect IRQ line 0 to the interrupt service routine at index 32 in the
+    interrupt descriptor table. This is also used to disable interrupts, allowing
+    us to not be interrupted during the setup, before enabling them again before
+    dispatching the first process.
+
+    In order
+    to set the cadence of the timer interrupt, we write to port \texttt{0x40},
+    first writing the 8 least significant bits, and then the 8 most significant bits.
+
+    We then build a data structure that represents the interrupt descriptor table.
+    Each entry contains, among other things, a pointer to the interrupt service routine
+    which will be called when a given interrupt is triggered.
+
+    After setting up the interrupt descriptor table, the \texttt{lidt} instruction is
+    used to load the address of the interrupt descriptor table into the IDTR register.
+    After this, the interrupt descriptor table is set up, and the CPU knows where the
+    interrupt service routines are located.
 
     \subsubsection{Timer interrupt entry point}
     Every 10ms, the timer interrupt will be triggered. This will halt execution of the
@@ -142,8 +171,8 @@
     interrupts. This is done by calling the \texttt{enter\_critical} function found in
     entry.S.
 
-    We should protect as little as possible. need to protect regions where the following
-    happens:
+    For efficiency's sake, we should protect as little as possible, but we still need
+    to protect regions where the following happens:
     \begin{itemize}
         \item Modifying shared state
             \begin{itemize}
@@ -156,10 +185,10 @@
                 \item Saving the state of the currently running process
             \end{itemize}
         \item Acquiring locks
+            \begin{itemize}
+                \item Note that holding a lock is not a critical section.
+            \end{itemize}
     \end{itemize}
-
-    \subsubsection{interrupt descriptor tables}
-    We should define what are they and how are they used.
 
     \subsection{System calls}
     Software interrupts are interrupts which are triggered by a process running on the CPU.
