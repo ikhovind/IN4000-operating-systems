@@ -79,6 +79,21 @@
 
     \section{High level design}
     \subsection{Interrupt Handling}
+    In order to make the kernel preemptive, we need to add a regular interrupt,
+    which will hand control back to the kernel. This is done so that we no longer
+    have to rely on the processes yielding the CPU themselves. Since we cannot
+    rely on the process running on the CPU, we need to set up a timer to trigger
+    a hardware interrupt, to trap back into the kernel. To achieve this, we use
+    the programmable interrupt controller (PIC), and program it to trigger an
+    interrupt every 10 ms.
+    The actual set up of the interrupt handler has been given to us in the
+    precode, but we will need to define the interrupt service routine which will
+    run when the timer interrupt is triggered.
+
+    In this interrupt service routine we have to decide how the routine will save
+    the state of the currently running process, how much of the routine needs to
+    be within a critical section, and how it will save and restore state, when a
+    process/thread is preempted/dispatched.
 
     \subsection{Synchronization primitives}
     These can only be used by kernel threads in this project. 
@@ -133,8 +148,8 @@
     setup takes care of setting the offset of the IRQ lines, allowing us
     to connect IRQ line 0 to the interrupt service routine at index 32 in the
     interrupt descriptor table. This is also used to disable interrupts, allowing
-    us to not be interrupted during the setup, before enabling them again before
-    dispatching the first process.
+    us to not be interrupted during the setup. The timer interrupt is then enabled
+    again before dispatching the first process. No other interrupts are enabled.
 
     In order
     to set the cadence of the timer interrupt, we write to port \texttt{0x40},
@@ -156,8 +171,9 @@
 
     The timer interrupt handler is defined in entry.S as \texttt{irq0\_entry}. The first thing this function
     has to do is switch to the kernel stack and save the state of the currently running
-    process. This is a critical section, so the handler must disable interrupts before
-    switching stacks. Interrupts will be enabled again when the scheduler is done modifying
+    process. We need to make sure that we are not preempted while switching stacks, so we
+    need to enter a critical section. Interrupts will be enabled again when the scheduler
+    is done modifying
     global state, this happens at the end of the handler, as we will return to this function
     when a process is dispatched. After disabling interrupts, we will hand control over to
     the kernel. This is done by invoking \texttt{scheduler\_entry} from entry.S. This
