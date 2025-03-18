@@ -202,17 +202,24 @@
         \item Modifying shared state
             \begin{itemize}
                 \item Setting \texttt{current\_running}
-                \item Switching stacks
+                \item Switching stacks using \texttt{switch\_to\_kernel\_stack} or \texttt{switch\_to\_user\_stack}
+                    \begin{itemize}
+                        \item Because these functions share their scratch variables.
+                    \end{itemize}
                 \item Restoring the state of a previously running process
             \end{itemize}
         \item Reading shared state
             \begin{itemize}
                 \item Saving the state of the currently running process
             \end{itemize}
-        \item Acquiring locks
+        \item Acquiring a lock
             \begin{itemize}
                 \item Note that holding a lock is not a critical section.
             \end{itemize}
+        \item Releasing locks
+        \item Blocking on a condition variable
+        \item Signaling or broadcasting a condition variable
+        \item Incrementing or decrementing a semaphore
     \end{itemize}
 
     \subsection{System calls}
