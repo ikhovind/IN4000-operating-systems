@@ -21,21 +21,41 @@ void lock_init(lock_t * l)
 /* Acquire lock whitout critical section (called whitin critical section) */
 static void lock_acquire_helper(lock_t * l)
 {
+  if (l->status == LOCKED) {
+    block(l->waiting);
+  }
+  else { // lock is unlocked
+    l->status = LOCKED;
+  }
 }
 
 void lock_acquire(lock_t * l)
 {
+  enter_critical();
+  lock_acquire_helper(l);
+  leave_critical();
 }
-
 
 void lock_release(lock_t * l)
 {
+  enter_critical();
+
+  if (l->waiting != NULL) {
+    unblock(l->waiting);
+  }
+  else { // no thread waiting for lock
+    l->status = UNLOCKED;
+  }
+
+  leave_critical();
 }
 
 /* condition functions */
 
 void condition_init(condition_t * c)
 {
+  /* Queue is empty in the beginning */
+  c->waiting = NULL;
 }
 
 /*
@@ -44,29 +64,68 @@ void condition_init(condition_t * c)
  */
 void condition_wait(lock_t * m, condition_t * c)
 {
+  /* It is possible to release the lock before modifying the condition
+   * because it is within a critical section and cannot be preempted inbetween
+   */
+  enter_critical();
+  lock_release(m);
+  block(c);
+
+  lock_acquire_helper(m);
+  leave_critical();
 }
 
 /* unblock first thread enqued on c */
 void condition_signal(condition_t * c)
 {
+  enter_critical();
+  unblock(c);
+  leave_critical;
 }
 
 /* unblock all threads enqued on c */
 void condition_broadcast(condition_t * c)
 {
+  enter_critical();
+  while (c!=NULL) {
+    unblock(c);
+  }
+  leave_critical();
 }
 
 /* Semaphore functions. */
 void semaphore_init(semaphore_t * s, int value)
 {
+  s->waiting = NULL;
+  s->capacity = value;
 }
 
 void semaphore_up(semaphore_t * s)
 {
+  enter_critical();
+  if(s->waiting != NULL) {
+    // if there are threads waiting for access they should be
+    // unblocked first, instead of increasing the capacity
+    unblock(s->waiting); //mb assert that waiting!=NULL => capacity==0 
+  }
+  else {
+    s->capacity++;
+  }
+  leave_critical();
 }
 
 void semaphore_down(semaphore_t * s)
 {
+  enter_critical();
+  // resources left in semaphore
+  if (s->capacity > 0) {
+    s->capacity--;
+  }
+  // thread has to enter wait queue
+  else {
+    block(s->waiting);
+  }
+  leave_critical();
 }
 
 /*
@@ -78,9 +137,26 @@ void semaphore_down(semaphore_t * s)
 /* n = number of threads that waits at the barrier */
 void barrier_init(barrier_t * b, int n)
 {
+  b->waiting = NULL;
+  b->counter = n;
 }
 
 /* Wait at barrier until all n threads reach it */
 void barrier_wait(barrier_t * b)
 {
+  enter_critical();
+  b->counter--;
+  /* barrier is missing threads, this one needs to block */
+  if (b->counter > 0) {
+    block(b->waiting);
+  }
+  /* no threads to wait on, unblock all and reset counter*/
+  else {
+    while(b->waiting != NULL) {
+      unblock(b->waiting);
+      b->counter++;
+    }
+    b->counter++; /* active thread was not counted yet */
+  }
+  leave_critical();
 }
