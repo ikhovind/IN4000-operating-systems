@@ -169,7 +169,7 @@
     returning back to the function being dispatched.
 
     After entering a critical section, it invokes \texttt{switch\_to\_kernel\_stack}
-    function. We do not have to check whether the \texttt{current\_running} is
+    function. We do not have to check whether \texttt{current\_running} is
     a process or a thread, as the \texttt{switch\_to\_kernel\_stack} function performs
     this check for us. If \texttt{current\_running} is a process, it will
     save the user stack and switch to the kernel stack. If it is a thread, it will
@@ -189,7 +189,7 @@
     The state of the previously running process will be restored when returning to
     \texttt{syscall\_entry}. Therefore, the only thing \texttt{irq0\_entry} has to do is
     to call \texttt{switch\_to\_user\_stack}, which will switch back to the
-    user stack if needed (\texttt{current\_running} is not a thread), and
+    user stack if needed (this is not needed if \texttt{current\_running} is a thread), and
     \texttt{leave\_critical\_delayed}, before using \texttt{iret} to return to the
     process that was interrupted.
 
@@ -233,27 +233,29 @@
     \texttt{syscall\_entry} function in entry.S which we have placed at index 48 in the
     interrupt description table. To make sure that the interrupts work correctly even
     in the presence of the timer interrupt, the first thing the \texttt{syscall\_entry}
-    function does is to enter a critical section.
+    function does is to enter a critical section. This ensures that the sytem call
+    works correctly even in the presence of the timer interrupt, as it cannot be
+    preempted.
 
     \subsection{Synchronization primitives}
     \subsubsection{Updates to the locks}
-    A lock is a shared resource, therefore it should only be accessed in a ciritcal region that is kept as brief as possible.
-    In this single core environment there is no need for an atomic instruction like cmpxchg when testing the status of a lock.
+    A lock is a shared resource, therefore it should only be accessed in a critical region that is kept as brief as possible.
+    In this single core environment there is no need for an atomic instruction like \texttt{cmpxchg} when testing the status of a lock.
     Simply entering a critical region and therefore disabling interrupts is enough here.
     There is also no need for spinning. Once the thread is blocked it will only be scheduled again after obtaining ownership of the lock.
 
     \subsubsection{Condition variables}
     \textbf{Init(condition)} \\
-    It is the callers responsibility to make sure condition variables are only initialised once,
+    It is the callers responsibility to make sure condition variables are only initialized once,
     therefore this does not happen within a critical section.
     Condition variables are initialized like a queue of pcbs.
-    Therefore, the pointer will be simply set to null, as the queue is empty on initialisation.
+    Therefore, the pointer will be simply set to null, as the queue is empty on initialization.
 
     \textbf{Wait(lock, condition)} \\
-    This function assumes that the lock is held (lock-acquire has been called before).
+    This function assumes that the lock is held (lock-acquire has been called earlier).
     Then the critical section is entered because a condition is a shared resource and it needs to be accessed now.
     The current thread is put in the condition queue and then frees the lock protecting it.
-    Afterwards it blocks. \\
+    Afterwards it blocks on the given condition.
     When the thread is scheduled again, it needs to re-acquire the condition lock because a thread ahead
     in the ready could have acquired it in the time between it being signaled and then actually scheduled.
     Then the critical section is exited and the condition can be re-checked.
@@ -309,10 +311,9 @@
     Then the program can proceed.
     If the semaphore is exhausted, the thread needs to enter the blocked queue, like with locks.
     One important note is that the capacity of the semaphore (its initial value) is only being stored
-    implicitly by the amount of threads holding the resource. Therefore race conditions can absolutely
-    mess this up, so it is very important to do this in a critical section or similar.
+    implicitly by the amount of threads holding the resource.
 
-    \textbf{Semaphore-up(semaphore)}
+    \textbf{Semaphore-up(semaphore)}\\
     Because a semaphore is a shared resource this needs to happen in a critical section.
     If there is a thread in the blocked queue, it should be unblocked before the value of
     the semaphore is increased (because there should only be threads queued up, if the value
