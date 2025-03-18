@@ -169,16 +169,25 @@
     currently running process, and jump to the associated interrupt handler, which is
     set up as described above.
 
-    The timer interrupt handler is defined in entry.S as \texttt{irq0\_entry}. The first thing this function
-    has to do is switch to the kernel stack and save the state of the currently running
-    process. We need to make sure that we are not preempted while switching stacks, so we
-    need to enter a critical section. Interrupts will be enabled again when the scheduler
-    is done modifying
-    global state, this happens at the end of the handler, as we will return to this function
-    when a process is dispatched. After disabling interrupts, we will hand control over to
-    the kernel. This is done by invoking \texttt{scheduler\_entry} from entry.S. This
+    The timer interrupt handler is defined in entry.S as \texttt{irq0\_entry}.
+    Because we may have to switch stacks, the first thing this function does is to
+    enter a critical section. It will not leave this critical section before
+    returning back to the function being dispatched.
+
+    After entering a critical section, it invokes \texttt{switch\_to\_kernel\_stack}
+    function. We do not have to check whether the currently running execution unit is
+    a process or a thread, as the \texttt{switch\_to\_kernel\_stack} function performs
+    this check for us. If the currently running execution unit is a process, it will
+    save the user stack and switch to the kernel stack. If it is a thread, it will
+    not switch stacks and just return.
+
+    After entering a critical section and switching to the kernel stack if \texttt{current\_running}
+    is a process, \texttt{irq0\_entry} has to save the state of the current execution unit,
+    and hand control back to the kernel. Both of these tasks are handled by invoking
+    \texttt{scheduler\_entry} from entry.S. This function
     saves the state of the currently running process, and invokes \texttt{scheduler}.
-    This hands control over to the OS, which is free to schedule a new process.
+    This hands control over to the operating system scheduler. The scheduler is then
+    free to hand control over to a new process.
 
     \subsubsection{Critical sections}
     Since our kernel will be preemptive, we will now need to make sure that certain
