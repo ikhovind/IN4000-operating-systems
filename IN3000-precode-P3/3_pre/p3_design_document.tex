@@ -54,7 +54,7 @@
     \section{Introduction}
     In this exercise we will iterate on the kernel we developed in P2, and
     add support for preemtive scheduling. This means that we will have to
-    take the possibilty of an execution unit being preempted into account.
+    take the possibilty of an process being preempted into account.
 
     When adding preemptive scheduling this also changes the requirements for our
     lock functions \texttt{lock\_acquire} and \texttt{lock\_release}. These now
@@ -68,7 +68,7 @@
     This project will help us learn more about how requirements change when
     moving from a non-preemptive to a preemptive kernel. In addition, we
     will learn more about synchronization constructs, and how critical
-    regions and shared variables are protected, even when a thread can
+    regions and shared variables are protected, even when a process can
     be preempted by the kernel at any point.
 
     \section{High level design}
@@ -87,7 +87,7 @@
     In this interrupt service routine we have to decide how the routine will save
     the state of the currently running process, how much of the routine needs to
     be within a critical section, and how it will save and restore state, when a
-    process/thread is preempted/dispatched.
+    process is preempted/dispatched.
 
     \subsection{Synchronization primitives}
     These can only be used by kernel threads in this project.
@@ -169,19 +169,29 @@
     returning back to the function being dispatched.
 
     After entering a critical section, it invokes \texttt{switch\_to\_kernel\_stack}
-    function. We do not have to check whether the currently running execution unit is
+    function. We do not have to check whether the \texttt{current\_running} is
     a process or a thread, as the \texttt{switch\_to\_kernel\_stack} function performs
-    this check for us. If the currently running execution unit is a process, it will
+    this check for us. If \texttt{current\_running} is a process, it will
     save the user stack and switch to the kernel stack. If it is a thread, it will
     not switch stacks and just return.
 
     After entering a critical section and switching to the kernel stack if \texttt{current\_running}
-    is a process, \texttt{irq0\_entry} has to save the state of the current execution unit,
+    is a process, \texttt{irq0\_entry} has to save the state of the current process,
     and hand control back to the kernel. Both of these tasks are handled by invoking
     \texttt{scheduler\_entry} from entry.S. This function
     saves the state of the currently running process, and invokes \texttt{scheduler}.
     This hands control over to the operating system scheduler. The scheduler is then
     free to hand control over to a new process.
+
+    When the process is dispatched, it will return back to the \texttt{irq0\_entry}.
+    This function will then restore the state of the previously running process, and
+    switch back to the user stack if required.
+    The state of the previously running process will be restored when returning to
+    \texttt{syscall\_entry}. Therefore, the only thing \texttt{irq0\_entry} has to do is
+    to call \texttt{switch\_to\_user\_stack}, which will switch back to the
+    user stack if needed (\texttt{current\_running} is not a thread), and
+    \texttt{leave\_critical\_delayed}, before using \texttt{iret} to return to the
+    process that was interrupted.
 
     \subsubsection{Critical sections}
     Since our kernel will be preemptive, we will now need to make sure that certain
