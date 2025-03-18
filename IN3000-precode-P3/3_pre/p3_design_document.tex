@@ -77,6 +77,34 @@
     be preempted by the kernel at any point.
     \section{High level design}
 
+    \subsection{Synchronization primitives}
+    These can only be used by kernel threads in this project. 
+    Because the operating system could preempt a thread at any point during execution now 
+    we need to protect synchronization primitives against race conditions.
+    In this single core environment this happens through critical sections, which are sections
+    that disable interrupt for a short amount of time while accessing shared resources. 
+    The only exception is initialisation where it is the users responsibility to ensure that
+    it only happends once. 
+
+    A lock is a simple variable that can be set to locked and unlocked and holds a blocked queue
+    of threads waiting to acquire it afterwards. The most important modification to locks in 
+    non-preemptive operating systems is that acquiring and releasing has to happen in a 
+    critical section now. 
+
+    Semaphores are very similar to locks, however they can allow N threads to take hold of a resource. 
+    They also hold a wait queue to avoid starvation.
+
+    Condition variables are pretty much a queue with a lock.
+    Here, they are implemented as a mesa-style monitor, meaning signaled threads are put 
+    in the ready queue instead of run immediately. This is easier to implement with 
+    exisiting scheduling policies but requires threads to re-check condition upon wakeup.
+    Wait() requires the thread to hold the lock for the queue in order to insert it, unlock
+    the queue and then block the thread. The thread is then later woken up by signal() or broadcast().
+    
+    The last synchronization primitive this operating system offers is a barrier.
+    It gives threads the possibility to realign at a fixed point.
+    If called, barrier\_wait() blocks up to n-1 threads from proceeding until all n threads pass it.
+    Only then are all the threads put back in the ready queue. 
 
     \section{Low level design}
     \subsection{Interrupt handler}
@@ -147,8 +175,10 @@
 
     \subsubsection{Condition variables}
     \textbf{Init(condition)} \\
-    IS IT ALSO THE CALLERS RESPONSIBILITY TO INITIALISE CONDITIONS ONLY ONCE?? LIKE LOCKS...
-    Condition variables are initialized like a queue of pcbs. Therefore, the pointer will be simply set to zero, as the queue is empty on initialisation. 
+    It is the callers responsibility to make sure condition variables are only initialised once,
+    therefore this does not happen within a critical section. 
+    Condition variables are initialized like a queue of pcbs. 
+    Therefore, the pointer will be simply set to null, as the queue is empty on initialisation. 
 
     \textbf{Wait(lock, condition)} \\
     This function assumes that the lock is held (lock-acquire has been called before). \\
