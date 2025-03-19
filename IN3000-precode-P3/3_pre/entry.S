@@ -136,10 +136,10 @@ irq0_entry:
   call enter_critical
   call switch_to_kernel_stack
   # You must add code here to handle the timer interrupt.
-  call syscall_entry
+  call scheduler_entry
 
   call switch_to_user_stack
-  call leave_critical_delayed
+  call leave_critical
   iret
 
 fake_irq7_entry:
