@@ -133,12 +133,20 @@ syscall_entry:
 
 # Timer interrupt entry
 irq0_entry:
-  SAVE_GEN_REGS
-  call print_irq0_entry
-  # Issue End of Interrupt
+  call enter_critical
+
+  call switch_to_kernel_stack
+
+  call	scheduler_entry
+
+  pushl %eax
   movb $0x20, %al
   outb %al, $0x20
-  RESTORE_GEN_REGS
+  popl %eax
+
+  call switch_to_user_stack
+  call leave_critical_delayed
+
   iret
 
 fake_irq7_entry:
