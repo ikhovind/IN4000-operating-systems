@@ -31,17 +31,17 @@ static void lock_acquire_helper(lock_t * l)
 
 void lock_acquire(lock_t * l)
 {
-  rsprintf("Calling lock_acquire on lock %x \n", (uint32_t)l);
   enter_critical();
+  rsprintf("Calling lock_acquire on lock %x from process %d \n", (uint32_t)l, current_running->pid);
   lock_acquire_helper(l);
-  leave_critical();
   rsprintf("Lock %x has been successfully acquired by thread %d \n", (uint32_t)l, current_running->pid);
+  leave_critical();
 }
 
 void lock_release(lock_t * l)
 {
-  rsprintf("Calling lock_release on lock %x \n", (uint32_t)l);
   enter_critical();
+  rsprintf("Calling lock_release on lock %x \n", (uint32_t)l);
 
   if (l->waiting != NULL) {
     rsprintf("Threads are waiting for lock\n");
@@ -52,9 +52,8 @@ void lock_release(lock_t * l)
     l->status = UNLOCKED;
   }
 
-  leave_critical();
-  
   rsprintf("Lock %x has been successfully released. \n", (uint32_t)l);
+  leave_critical();
 }
 
 /* condition functions */
@@ -74,21 +73,23 @@ void condition_wait(lock_t * m, condition_t * c)
   /* It is possible to release the lock before modifying the condition
    * because it is within a critical section and cannot be preempted inbetween
    */
-  rsprintf("Calling condition_wait. on lock %x \n", (uint32_t)m);
   enter_critical();
+  rsprintf("Calling condition_wait. on lock %x from thread %d \n", (uint32_t)m, current_running->pid);
   lock_release(m);
   block(&(c->waiting));
 
   lock_acquire_helper(m);
+  rsprintf("Condition wait for thread %d on lock %x has been successfully completed. \n", current_running->pid, (uint32_t)m);
   leave_critical();
-  rsprintf("Condition wait successful. on lock %x \n", (uint32_t)m);
 }
 
 /* unblock first thread enqued on c */
 void condition_signal(condition_t * c)
 {
   enter_critical();
-  unblock(&(c->waiting));
+  if (c->waiting != NULL) {
+    unblock(&(c->waiting));
+  }
   leave_critical();
 }
 
