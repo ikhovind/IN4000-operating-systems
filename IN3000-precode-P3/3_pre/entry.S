@@ -137,12 +137,19 @@ irq0_entry:
 
   call switch_to_kernel_stack
 
-  call	scheduler_entry
-
+  // Save eax
   pushl %eax
+
+  # Tell the PIC that we have handled the interrupt
+  # Need to do this before scheduling thread, so the
+  # thread can actually be preempted.
   movb $0x20, %al
   outb %al, $0x20
+
+  // restore eax
   popl %eax
+
+  call	scheduler_entry
 
   call switch_to_user_stack
   call leave_critical_delayed
