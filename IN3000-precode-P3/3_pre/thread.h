@@ -18,15 +18,20 @@ typedef struct {
 } lock_t;
 
 typedef struct {
+  pcb_t *waiting; /* waiting queue */
 } condition_t;
 
 
 typedef struct {
+  pcb_t *waiting; /* waiting queue */
+  int capacity; /* num of threads that can access this */
 } semaphore_t;
 
 
 /* Barrier struct, for a simple shared variable barrier */
 typedef struct {
+  pcb_t* waiting; /* waiting queue */
+  int counter; /* num of threads to wait for */
 } barrier_t;
 
 /* Lock functions */

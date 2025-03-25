@@ -133,7 +133,41 @@ syscall_entry:
 
 # Timer interrupt entry
 irq0_entry:
-  # You must add code here to handle the timer interrupt.
+  call enter_critical
+
+  // Save eax
+  pushl %eax
+  # Only switch to kernel stack if we are not in a thread
+  # Threads are already using the kernel stack
+
+  movl	current_running, %eax
+  cmpl	$1, PCB_IS_THREAD(%eax)
+  je isathread
+  call switch_to_kernel_stack
+isathread:
+
+
+  # Tell the PIC that we have handled the interrupt
+  # Need to do this before scheduling thread, so the
+  # thread can actually be preempted.
+  pushl %eax
+  movb $0x20, %al
+  outb %al, $0x20
+  popl %eax
+
+  # scheduler_entry saves all necessary state and
+  # schedules a new process/thread
+  call	scheduler_entry
+
+  cmpl	$1, PCB_IS_THREAD(%eax)
+  je nouserstack
+  call switch_to_user_stack
+nouserstack:
+  # we are done looking at current_running
+  # So can restore eax
+  popl %eax
+  call leave_critical_delayed
+
   iret
 
 fake_irq7_entry:
