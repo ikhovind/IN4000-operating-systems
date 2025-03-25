@@ -29,6 +29,11 @@ static void lock_acquire_helper(lock_t * l)
   }
 }
 
+/** Enter critical section and acquire or block on lock
+ *
+ * l: a pointer to the lock the currently running thread
+ * wants to acquire
+ */
 void lock_acquire(lock_t * l)
 {
   enter_critical();
@@ -38,26 +43,35 @@ void lock_acquire(lock_t * l)
   leave_critical();
 }
 
+
+/** Enter critical section and release lock
+ *
+ * If there are no waiting threads, it will release the lock.
+ * If there are waiting threads, it wlil hand the lock to the
+ * first one and unblock it.
+ *
+ * l: a pointer to the lock the currently running thread
+ * wants to acquire
+ */
 void lock_release(lock_t * l)
 {
   enter_critical();
-  rsprintf("Calling lock_release on lock %x \n", (uint32_t)l);
-
   if (l->waiting != NULL) {
-    rsprintf("Threads are waiting for lock\n");
+    // Unblock the first thread in the queue
     unblock(&(l->waiting));
   }
   else { // no thread waiting for lock
-    rsprintf("No threads are waiting for lock\n");
     l->status = UNLOCKED;
   }
-
-  rsprintf("Lock %x has been successfully released. \n", (uint32_t)l);
   leave_critical();
 }
 
 /* condition functions */
 
+/** Initialize condition variable
+ *
+ * c: a pointer to the condition variable to be initialized
+ */
 void condition_init(condition_t * c)
 {
   /* Queue is empty in the beginning */
@@ -67,6 +81,12 @@ void condition_init(condition_t * c)
 /*
  * unlock m and block the thread (enqued on c), when unblocked acquire
  * lock m
+ *
+ * m: A pointer to a lock held by the currently running thread
+ *    This will be released while the thread is blocked, and
+ *    re-acquired when the thread is signaled
+ * c: A pointer to a condition variable, which the currently
+ *    running thread will wait on until it is signaled
  */
 void condition_wait(lock_t * m, condition_t * c)
 {
@@ -83,7 +103,10 @@ void condition_wait(lock_t * m, condition_t * c)
   leave_critical();
 }
 
-/* unblock first thread enqued on c */
+/* unblock first thread enqued on c
+ *
+ * c: A pointer to a condition variable
+ */
 void condition_signal(condition_t * c)
 {
   enter_critical();
@@ -93,7 +116,10 @@ void condition_signal(condition_t * c)
   leave_critical();
 }
 
-/* unblock all threads enqued on c */
+/* unblock all threads enqued on c
+ *
+ * c: A pointer to a condition variable
+ */
 void condition_broadcast(condition_t * c)
 {
   enter_critical();
@@ -104,19 +130,32 @@ void condition_broadcast(condition_t * c)
 }
 
 /* Semaphore functions. */
+
+/**
+ * Initialize semaphore with default values
+ *
+ * s: Pointer to the semaphore to be initialized
+ * value: The initial capacity of the semaphore
+ */
 void semaphore_init(semaphore_t * s, int value)
 {
   s->waiting = NULL;
   s->capacity = value;
 }
 
+/**
+ * Release semaphore, either incrementing capacity, or unblocking
+ * a waiting thread.
+ *
+ * s: Pointer to the semaphore to be increased
+ */
 void semaphore_up(semaphore_t * s)
 {
   enter_critical();
   if(s->waiting != NULL) {
     // if there are threads waiting for access they should be
     // unblocked first, instead of increasing the capacity
-    unblock(&(s->waiting)); //mb assert that waiting!=NULL => capacity==0 
+    unblock(&(s->waiting));
   }
   else {
     s->capacity++;
@@ -124,6 +163,13 @@ void semaphore_up(semaphore_t * s)
   leave_critical();
 }
 
+/**
+ * Acquire a sempahore
+ *
+ * Will block the currently running thread, if there is no capacity
+ *
+ * s: Pointer to the semaphore to be acquired
+ */
 void semaphore_down(semaphore_t * s)
 {
   enter_critical();
@@ -144,14 +190,26 @@ void semaphore_down(semaphore_t * s)
  * (kernel.h) to 9 and uncomment the start_addr lines in kernel.c.
  */
 
-/* n = number of threads that waits at the barrier */
+/*
+ * Initialize barrier with default values
+ *
+ * b: pointer to the barrier to be initialized
+ * n: number of threads that waits at the barrier
+ */
 void barrier_init(barrier_t * b, int n)
 {
   b->waiting = NULL;
   b->counter = n;
 }
 
-/* Wait at barrier until all n threads reach it */
+/* Wait at barrier until all n threads reach it
+ *
+ * If the currently thread is the last needed thread,
+ * it will unblock all waiting threads and continue
+ * execution as normal.
+ *
+ * b: The barrier that the currently running thread will wait at
+ */
 void barrier_wait(barrier_t * b)
 {
   enter_critical();
