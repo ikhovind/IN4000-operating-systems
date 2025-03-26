@@ -1,0 +1,8 @@
+TODO:
+- The USB2.0 PCI registers may be located above the first 1MB of memory
+  and thus special care must be taken to provide access to these registers
+  when VM is enabled. This does not apply to USB1.1, since the USB1.1
+  PCI registers are located in the IO space.
+
+  krisrst: This has now been fixed through use of the kernel_id_map function in paging.c
+
