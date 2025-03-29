@@ -152,19 +152,61 @@
 
     \subsubsection{Allocating memory for a process}
     When loading a new process from disk into memory, we need to allocate memory
-    for this process. 
+    for this process. Because we are using a fixed size process directory, we
+    can then use a fixed size PCB table as well to hold all the processes
+    which have been loaded into memory. This PCB table is initialized with a
+    value of 128, which means that we can support up to 64 processes due to
+    the process directory and between 64 and 128 threads, depending on how
+    many processes we have.
+
+    Allocating memory for a PCB is done through the \texttt{pcb\_alloc} function
+    in \texttt{kernel.c}. This simply iterates the \texttt{next\_free\_pcb},
+    inserts the old value into the ready queue, and returns a pointer to the old
+    value. This is done as part of creating a new processes in the \texttt{create\_process}
+    function in \texttt{kernel.c}. This function sets up the kernel and user stacks
+    \todo{How are user stacks set up? The current formula does not make sense}
+    \texttt{create\_process} is used when loading the processes into memory from
+    USB, see \ref{loadproc} for more details on how this is handled.
+
+    \textbf{Todo - What exactly is address space in this context?}
+
+    \textbf{Write about alloc\_memory}
 
     mention:
     \begin{itemize}
-        \item Fixed num processes -> fixed size pcb table
-        \item Allocating is just writing to this pcb table
-        \item next\_free\_pcb variable
         \item What happens when a PCB exits, is it removed?
         \item How is the location of the user and the kernel stack decided?
         \item anything else?
-        
     \end{itemize}
-    \subsubsection{loadproc}
+
+    \subsubsection{loadproc} \label{loadproc}
+    In order to run a program stored on the disk, we need to be able to tell
+    the operating system to load a program into memory. This is done through
+    the \texttt{loadproc} system call, which then invokes \texttt{loadproc}
+    from \texttt{kernel.c}. This function takes two arguments, \texttt{location}
+    and \texttt{size}. \texttt{location} is the sector number on the disk, while
+    \texttt{size} is the number of sectors this process occupies. The first thing
+    this system call handler needs to do, is load the desired processes from disk
+    into memory. In order to do this, we first need to allocate memory. This is
+    done by using the \texttt{alloc\_memory} function from \texttt{memory.c}.
+    The size we need to allocate is given by the size of the process on disk
+    in bytes, as well as the size of the user stack, which will be 0x2000 bytes.
+    \textbf{TODO - This assumes that the `data` segment is included in the data on the USB,
+    is this correct?}
+
+    After allocating the necessary memory, \texttt{alloc\_memory} will return a
+    pointer to the base address of this newly allocated memory. This can then
+    be used when reading the image from disk. By passing the returned pointer to
+    \texttt{scsi\_read}, along with the start sector and the number of sectors
+    we want to read.
+
+    After we have read the process into memory, we can then  invoke \texttt{create\_process}.
+    This add the process to the ready queue, as well as set up the stacks and any other
+    required data. \texttt{create\_process} expects arguments containing the base
+    address in physical memory, as well as the size of the process image in bytes.
+    The base address of a given process is the same as the value returned from
+    \texttt{alloc\_memory}, while the size is the number of bytes we allocated.
+
     \subsubsection{readdir}
     \begin{quote}
 
@@ -183,8 +225,10 @@
     **Function name** 	**Function type** 	**Description**
     loadproc 	System call 	Loads the ith program on the program disk, creates a new PCB entry and inserts it into the ready list.
     readdir 	System call 	Reads the program directory from the USB into a given buffer (just read a whole sector).
+
+
+    Check out kernel.c for details.
     \end{quote}
 
-Check out kernel.c for details.
 \end{document}
 
