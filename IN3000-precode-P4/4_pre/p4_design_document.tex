@@ -151,6 +151,19 @@
 
 
     \subsubsection{Allocating memory for a process}
+    When loading a new process from disk into memory, we need to allocate memory
+    for this process. 
+
+    mention:
+    \begin{itemize}
+        \item Fixed num processes -> fixed size pcb table
+        \item Allocating is just writing to this pcb table
+        \item next\_free\_pcb variable
+        \item What happens when a PCB exits, is it removed?
+        \item How is the location of the user and the kernel stack decided?
+        \item anything else?
+        
+    \end{itemize}
     \subsubsection{loadproc}
     \subsubsection{readdir}
     \begin{quote}
