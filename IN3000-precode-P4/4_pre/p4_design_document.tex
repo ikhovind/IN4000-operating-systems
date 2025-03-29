@@ -2,7 +2,7 @@
 
 \usepackage{fancyhdr}
 \usepackage{tikz}
-\usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,}
+\usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,patterns,decorations, decorations, decorations.pathmorphing}
 \tikzset{elliptic state/.style={draw,ellipse}}
 
 \usepackage{amsmath}
@@ -58,30 +58,102 @@
     \subsection{Process Management}
     \subsubsection{Dynamic Process Loading}
     \subsubsection{File System Format}
+    In order for us to dynamically load processes we need to be able to
+    store them on disk. This requires a file system, although in our
+    use case this can be a very simple one. We have been given the format
+    and the usage of this file system in the precode. The format is as 
+    follows, the first sector (512 bytes) contains the bootblock. If the
+    USB contains a kernel image, then the kernel image immediately succeeds
+    the bootblock, and occupies ``os\_size`` sectors, which is a variable
+    stored in the bootblock. 
+
+    The process directory is located in the next
+    sector after the kernel image. If the kernel image is not present then
+    the process directory occupies the sector immediately succeeding the bootblock.
+    The process directory is 512 bytes, and contains pointers to the location
+    of each extra process in the image, as well as each process' size, given
+    in the number of 512 byte sectors it occupies. Both the size and the
+    pointer to the start location will be 4 bytes each, meaning each process
+    will take up 8 bytes in the process directory. This means that the maximum
+    number of processes that can be stored on the disk is \(\frac{512}{8} = 64\).
+    Below you can see a simple drawing of the memory layout, with two processes:
+
+    
+    \begin{figure}[H] \label{memoryimage}
+    \begin{center}
+        \begin{tikzpicture}
+
+        % Define the width and height of a memory slot
+        \def\slotwidth{3}
+        \def\slotheight{1}
+
+        \node[draw,
+            rectangle,
+            minimum width=\slotwidth cm,
+            minimum height=\slotheight cm
+        ] (bootblock) at (0, 0 cm) {};
+
+        \node[tape,
+            draw,
+            tape bend top=none,
+            tape bend height=2mm,
+            minimum width=\slotwidth cm,
+            minimum height=2*\slotheight cm
+        ] (kernel1) at (0, -1.4*\slotheight cm) {};
+
+
+        \node[draw,
+            rectangle,
+            minimum width=\slotwidth cm,
+            minimum height=\slotheight cm
+        ] (pd) at (0, -3.8*\slotheight cm) {};
+
+        \node[draw,
+            rectangle,
+            minimum width=\slotwidth cm,
+            minimum height=\slotheight cm
+        ] (p1) at (0, -4.8*\slotheight cm) {};
+
+        \node[draw,
+            rectangle,
+            minimum width=\slotwidth cm,
+            minimum height=\slotheight cm
+        ] (p2) at (0, -5.8*\slotheight cm) {};
+
+
+        % Label slots with addresses and descriptions
+        \node at (bootblock) {Bootblock};
+        \node[right] at (bootblock.south east) {1 sector};
+        \node[text width=\slotwidth + 3 cm,text centered] at (kernel1) {Kernel image (optional)};
+        \node[right] at (kernel1.south east) {1 + os\_size sectors};
+        \node at (pd) {Process directory};
+        \node[right] at (pd.south east) {2 + os\_size sectors};
+        \node at (p1) {process 1};
+        \node[right] at (p1.south east) {3 + os\_size sectors};
+        \node at (p2) {process 2};
+        \node[right] at (p2.south east) {4 + os\_size sectors};
+
+        \path (kernel1) -- node[auto=false]{\vdots} (pd);
+
+        % % Draw labels indicating lower and higher memory addresses
+        % \node[left] at (slot0.west) {Lower Address};
+        % \node[left] at (slot4.west) {Higher Address};
+
+        % Optionally, add lines to separate slots
+        %\foreach \i in {0,...,3} {
+        %    \draw[dashed] (\slotwidth/2, -\i*\slotheight) -- (\slotwidth/2, -(\i+1)*\slotheight);
+        %}
+
+        \end{tikzpicture}
+    \end{center}
+    \caption{Example memory layout with two processes}
+    \end{figure}
+
+
     \subsubsection{Allocating memory for a process}
     \subsubsection{loadproc}
     \subsubsection{readdir}
     \begin{quote}
-    This will make our OS look more like a real one.
-    We will add some preliminary process management into the kernel including
-    dynamic process loading which will enable you to actually run a program
-    from a USB drive other than the one you created for booting, i.e., you will
-    have your own program disk (we will have one USB used to boot from, and another
-    USB with the thread and process images). Also for those who always have energy
-    and time, there are plenty of possibilities to Do More in this part.
-
-    To load a program dynamically from a USB flash drive, we will have to first
-    agree upon a really simple format for a file system. Our file system is flat
-    and of limited size. It's flat, because there is no directory structures.
-    All files reside in the same root directory. It's of limited size because
-    only one sector will be used as the root directory, and therefore only a limited
-    number of entries can be stored there. A more detailed structure of this simple
-    file system is given in the next section.
-
-    USB flash drives use the SCSI interface that we have implemented in usb/scsi.c.
-    To access the USB flash drive sectors you should use the scsi_read() and scsi_write()
-    functions. The functions operate under assumption that there is only one USB flash
-    drive connected to the PC. The default sector size is 512B.
 
     We want to be able to tell the OS to "load" a program from a program disk. The
     kernel will then read the root directory sector of the disk and find the offset
