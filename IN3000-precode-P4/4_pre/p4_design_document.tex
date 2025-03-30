@@ -53,6 +53,47 @@
 
     \section{Introduction}
     \section{High level design}
+    \subsection{Updated synchronization primitives}
+
+    \subsection{Message passing}
+    For message passing a mailbox mechanism will be implemented. 
+    This will be a bounded buffer as introduced in the slides \textit{ksemaphors p.10}.
+    \begin{figure}[H]
+      \centering
+      \includegraphics[scale=0.3]{designResources/boundedBuffer.png}
+      \caption{Bounded buffer in lecture}
+    \end{figure} 
+    Mailboxes work like a monitor. 
+    Access is protected through a lock and condition variables signal that new space is available
+    or a message can now be received. 
+    Note that a mailbox is a shared resource and therefore all functions (excl. init) have to acquire the 
+    protective spinlock first to avoid race conditions. 
+
+    Mbox\_init() initialises the array Q that contains pointers to all the available mailboxes. 
+    
+    Mbox\_open takes a key (in between 0 and MAX\_MBOX) and returns a pointer directly to the mailbox 
+    that is found at the given index/key. 
+    It also signals, that a process is using the mailbox so that another Mbox\_close does not reset it.
+
+    Mbox\_close is responsible for reclaiming the resources of the mailbox, if no other processes
+    are continueing to use it. 
+
+    Mbox\_send tries to insert a message into the mailbox. If there is no space available the process
+    blocks via a condition variable to be notified when more space is available.
+    Otherwise the message is simply being inserted and the mbox structure updated.
+    In addition to that there will be a signal sent to the condition variable MoreData.
+    Broadcasting does not make sense here because one produced message can only be consumed by
+    exactly on receiver. 
+
+    Mbox\_recv tries to receive the first message in the buffer and save it to the specified location.
+    If the buffer is empty it will block via a condition variable and gets signaled when a message
+    was put in there. Still, the condition (count>0) must be re-checked upon wakeup 
+    because this is a mesa-style monitor. 
+
+    Mbox\_stat returns the number of messages and the number of free bytes available in the mailbox.
+
+
+
     \section{Low level design}
     \subsection{Message Passing}
     \subsection{Process Management}
