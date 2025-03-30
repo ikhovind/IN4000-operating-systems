@@ -54,6 +54,16 @@
     \section{Introduction}
     \section{High level design}
     \subsection{Updated synchronization primitives}
+    This project makes use of spinlocks and atomic test and set operations instead of critical sections
+    when using synchronization primitives. 
+    This is to reduce the amount of the time that interrupts are disabled.
+    Only when calling a scheduler function are interrupts disabled.
+
+    The spinlock variable "protects" the lock status variable from race conditions 
+    instead of a critical section.
+    The rest remains pretty much the same. 
+    The TAS operation is already implemented.
+
 
     \subsection{Message passing}
     For message passing a mailbox mechanism will be implemented. 
