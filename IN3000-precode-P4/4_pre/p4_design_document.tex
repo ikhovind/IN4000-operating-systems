@@ -105,6 +105,20 @@
 
 
     \section{Low level design}
+    \subsection{Updated locks}
+    The new locking mechanism will ditch the extensive use of critical sections by using atomic test and set operations.
+    The implementation will be according to the slides in the lectures.
+    \begin{figure}[H]
+      \centering
+      \includegraphics[scale=0.5]{designResources/spinlock.png}
+      \caption{Slide from lecture preemptive-hwmutex}
+    \end{figure}
+    Critical section is only entered when scheduler functions are called. 
+    No need to enter them in any lock function. 
+
+    To sum up, now spinlock\_acquire is called instead of enter\_critical and spinlock\_release
+    instead of leave\_critical. The rest remains pretty much the same from P3.
+
     \subsection{Message Passing}
     All available mailboxes are stored in the array Q in mbox.c.
     The amount of mailboxes is limited by the constant MAX\_MBOX.
