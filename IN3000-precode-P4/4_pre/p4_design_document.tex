@@ -51,7 +51,7 @@
         \thispagestyle{empty}
     \end{titlepage}
 
-    \section{Introduction}
+    %\section{Introduction}
     \section{High level design}
     \subsection{Updated synchronization primitives}
     This project makes use of spinlocks and atomic test and set operations instead of critical sections
@@ -101,6 +101,21 @@
     because this is a mesa-style monitor. 
 
     Mbox\_stat returns the number of messages and the number of free bytes available in the mailbox.
+
+    \subsection{Process Management}
+    For this assigment we have to implement two system calls, which play a part in the
+    process management. Using these system calls, we can load processes from disk,
+    allowing us to dynamically load processes. 
+
+    \texttt{loadproc} is a system call which is used to load a process from disk into
+    memory and add it to the ready queue. This system call will take care of everything
+    form allocating memory for the PCB and the process itself, to adding the processes
+    to the ready queue, making sure that it is ready to run.
+
+    \texttt{readdir} is a system call which is used to read the program directory from
+    disk into a given buffer. This system call has to locate the program directory
+    using the information in the bootblock, it then has to read from the USB into
+    the given buffer, using the provided SCSI functions.
 
 
 
@@ -309,7 +324,7 @@
     \texttt{create\_process} is used when loading the processes into memory from
     USB, see \ref{loadproc} for more details on how this is handled.
 
-    \textbf{Todo - What exactly is address space in this context?}
+    % \textbf{Todo - What exactly is address space in this context?}
 
     In addition to allocating memory for a PCB, we also need to allocate
     memory for the process itself. This is done through the \texttt{alloc\_memory}
@@ -319,10 +334,10 @@
     When a process exits, the memory is not freed, so if too many processes
     are loaded then we run out of free memory.
 
-    mention:
-    \begin{itemize}
-        \item How is the location of the user and the kernel stack decided?
-    \end{itemize}
+    % mention:
+    % \begin{itemize}
+    %     \item How is the location of the user and the kernel stack decided?
+    % \end{itemize}
 
     \subsubsection{loadproc} \label{loadproc}
     In order to run a program stored on the disk, we need to be able to tell
