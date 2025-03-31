@@ -199,7 +199,6 @@
 
 
     \subsection{Process Management}
-    \subsubsection{Dynamic Process Loading}
     \subsubsection{File System Format}
     In order for us to dynamically load processes we need to be able to
     store them on disk. This requires a file system, although in our
@@ -213,7 +212,7 @@
     The process directory is located in the next
     sector after the kernel image. If the kernel image is not present then
     the process directory occupies the sector immediately succeeding the bootblock.
-    The process directory is 512 bytes, and contains pointers to the location
+    The process directory is 512 bytes, and contains the sector number
     of each extra process in the image, as well as each process' size, given
     in the number of 512 byte sectors it occupies. Both the size and the
     pointer to the start location will be 4 bytes each, meaning each process
@@ -307,19 +306,22 @@
     inserts the old value into the ready queue, and returns a pointer to the old
     value. This is done as part of creating a new processes in the \texttt{create\_process}
     function in \texttt{kernel.c}. This function sets up the kernel and user stacks
-    \todo{How are user stacks set up? The current formula does not make sense}
     \texttt{create\_process} is used when loading the processes into memory from
     USB, see \ref{loadproc} for more details on how this is handled.
 
     \textbf{Todo - What exactly is address space in this context?}
 
-    \textbf{Write about alloc\_memory}
+    In addition to allocating memory for a PCB, we also need to allocate
+    memory for the process itself. This is done through the \texttt{alloc\_memory}
+    function. This will allocate main memory which a process can then be copied
+    into.
+
+    When a process exits, the memory is not freed, so if too many processes
+    are loaded then we run out of free memory.
 
     mention:
     \begin{itemize}
-        \item What happens when a PCB exits, is it removed?
         \item How is the location of the user and the kernel stack decided?
-        \item anything else?
     \end{itemize}
 
     \subsubsection{loadproc} \label{loadproc}
@@ -329,10 +331,6 @@
     from \texttt{kernel.c}. This function takes two arguments, \texttt{location}
     and \texttt{size}. \texttt{location} is the sector number on the disk, while
     \texttt{size} is the number of sectors this process occupies. 
-    \textbf{How is this used in the actual code, is it getting the sector number
-        or the program number? If it is program number, we need to translate
-        that into the correct sector.
-    }
 
     The first thing
     this system call handler needs to do, is load the desired processes from disk
@@ -340,8 +338,6 @@
     done by using the \texttt{alloc\_memory} function from \texttt{memory.c}.
     The size we need to allocate is given by the size of the process on disk
     in bytes, as well as the size of the user stack, which will be 0x2000 bytes.
-    \textbf{TODO - This assumes that the `data` segment is included in the data on the USB,
-    is this correct?}
 
     After allocating the necessary memory, \texttt{alloc\_memory} will return a
     pointer to the base address of this newly allocated memory. This can then
@@ -370,27 +366,6 @@
 
     \texttt{readdir} will return the number of bytes read, which it gets from
     \texttt{scsi\_read}.
-
-
-    \begin{quote}
-    We want to be able to tell the OS to "load" a program from a program disk. The
-    kernel will then read the root directory sector of the disk and find the offset
-    and length of the program, read it into a memory area which is not used, and then
-    allocate a new PCB entry for it. You need to allocate memory for the process, but
-    you do not need to worry about the deallocation of memory when a process exits.
-    (If you have the time and energy to do more you can actually deallocate all the
-    memories used by a process when it exits.)
-
-    We will provide you with a utility program similar to createimage, which will
-    create a program disk given a bunch of program images.
-
-    You will need to implement the following:
-    **Function name** 	**Function type** 	**Description**
-    loadproc 	System call 	Loads the ith program on the program disk, creates a new PCB entry and inserts it into the ready list.
-    readdir 	System call 	Reads the program directory from the USB into a given buffer (just read a whole sector).
-
-    Check out kernel.c for details.
-    \end{quote}
 
 \end{document}
 
