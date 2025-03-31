@@ -64,19 +64,41 @@ void spinlock_release(int *s)
 
 void lock_init(lock_t * l)
 {
+  l->waiting = NULL;
+  l->status = UNLOCKED;
+  spinlock_init(l->spinlock);
 }
 
 void lock_acquire(lock_t * l)
 {
+  spinlock_acquire(l->spinlock);
+  if(l->status == LOCKED) {
+    block(&(l->waiting), l->spinlock);
+  }
+  else { /* lock is available */
+    l->status = UNLOCKED;
+  }
+  spinlock_release(l->spinlock);
 }
 
 void lock_release(lock_t * l)
 {
+  spinlock_acquire(l->spinlock);
+  if (l->waiting != NULL) {
+    // Unblock the first thread in the queue
+    unblock(&(l->waiting));
+  }
+  else { // no thread waiting for lock
+    l->status = UNLOCKED;
+  }
+  spinlock_release(l->spinlock);
 }
 
 /* condition functions */
 void condition_init(condition_t * c)
 {
+  spinlock_init(c->spinlock);
+  c->waiting = NULL;
 }
 
 /*
@@ -85,14 +107,29 @@ void condition_init(condition_t * c)
  */
 void condition_wait(lock_t * m, condition_t * c)
 {
+  spinlock_acquire(c->spinlock);
+  lock_release(m);
+  block(&(c->waiting), c->spinlock);
+  lock_acquire(m);
+  spinlock_release(c->spinlock);
 }
 
 /* unblock first thread enqued on c */
 void condition_signal(condition_t * c)
 {
+  spinlock_acquire(c->spinlock);
+  if (c->waiting != NULL) {
+    unblock(&(c->waiting));
+  }
+  spinlock_release(c->spinlock);
 }
 
 /* unblock all threads enqued on c */
 void condition_broadcast(condition_t * c)
 {
+  spinlock_acquire(c->spinlock);
+  while (c->waiting!=NULL) {
+    unblock(&(c->waiting));
+  }
+  spinlock_release(c->spinlock);
 }
