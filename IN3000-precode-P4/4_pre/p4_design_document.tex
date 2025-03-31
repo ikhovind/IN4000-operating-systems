@@ -97,7 +97,7 @@
 
     Mbox\_recv tries to receive the first message in the buffer and save it to the specified location.
     If the buffer is empty it will block via a condition variable and gets signaled when a message
-    was put in there. Still, the condition (count>0) must be re-checked upon wakeup 
+    was put in there. Still, the condition (count\textgreater0) must be re-checked upon wakeup 
     because this is a mesa-style monitor. 
 
     Mbox\_stat returns the number of messages and the number of free bytes available in the mailbox.
@@ -106,6 +106,84 @@
 
     \section{Low level design}
     \subsection{Message Passing}
+    All available mailboxes are stored in the array Q in mbox.c.
+    The amount of mailboxes is limited by the constant MAX\_MBOX.
+
+    It is also important to keep in mind, that messages need to be handled as described in common.h.
+
+    \subsubsection{mbox\_init}
+    This function needs to properly initialize all the values for all mailboxes.
+    In the beginning, the maibox is not used, therefore used and count need to be set to 0.
+    Also, the lock and conditions associated with it need to be initialized.
+    Head and tail both point to the beginning of the buffer since it is empty. 
+    The beginning of the buffer is the starting address of the first byte of the bufferarray.
+    The buffer itself does not have to be initialised since it only contains valid values
+    after being explicitly written to.
+
+    \subsubsection{mbox\_open(key)}
+    A key n refers to the mailbox at index n in the list Q.
+    Therefore this function simply returns a pointer directly pointing to 
+    the element in the array (\&Q[key]). 
+    In addition to that it increments the used field of the mailbox. 
+    To do that the function first needs to acquire and then release the lock, since the mailbox is 
+    a shared resource. 
+
+    \subsubsection{mbox\_close(q)}
+    After acquiring the lock of the mailbox this function needs to decrease the used counter. 
+    Then release the lock.
+
+    \textcolor{gray}{After speaking with the TA it seems that "reclaim" is quite the strong word here.
+    Please let us know if we are missing major functionality that this should fulfill!}
+
+    \subsubsection{mbox\_recv(q, *m)}
+    First, acquire the lock of the mailbox. Then, check whether there are any messages in 
+    the mailbox (count>0). If not, enqueue in the condition variable moreData to be 
+    notified when a new message has been posted. Re-check the count>0 upon wakeup because
+    this is a mesa-style monitor, also the lock will remain acquired by this process. 
+
+    Now, q->head points to the very first byte of a valid message. 
+    The macro MSG\_SIZE(q-\textgreater head) can now dynamically calculate the size needed to initialise 
+    the space array according to the notes in common.h. Note that variable length arrays
+    are only supported standardly from c99 onwards. 
+
+    Now make *m point to the freed up memory and copy the contents from the queued
+    up message there byte for byte (amount of bytes given by MSG\_SIZE macro).
+    Because the mailbox is a ring buffer it can happen that a message wraps around
+    from the end to the beginning of the array. Therefore it needs to take
+    (base+i)\%buffer\_size as the index for the message in the mailbox.
+
+    To delete the received message from the buffer, the m.tail pointer needs to be moved 
+    to the right according to the size of the message. Note that in security critical applications
+    it may not be wise to keep the information around like that but should rather fully erase it. 
+    Lastly, moreSpace is signaled (not broadcasted!), count is decremented and the lock released. 
+
+    \subsubsection{mbox\_send(q, *m)}
+    First, acquire the lock of the mailbox. Then, check whether there is enough
+    space in the ring buffer to fit the message (space\_available(m)\textgreater MSG\_SIZE(m)).
+    Do not simply use m.size because the size field itself needs to fit as well. 
+    If there is no space, queue up for condition moreSpace and recheck condition
+    upon wakeup. 
+
+    Now the message is moved into the space after the m-\textgreater tail pointer byte for byte.
+    Because the mailbox is a ring buffer it can happen that a message wraps around
+    from the end to the beginning of the array. Therefore it needs to take
+    (base+i)\%buffer\_size as the index for the message in the mailbox.
+
+    Since there is a new message in the buffer now, the condition moreData 
+    is signaled. Not broadcasted, because one message can only be consumed once.
+    Also m.count is incremented and the m.head pointer is moved according to the size of the 
+    message to point to the next available free byte. 
+
+    Lastly, release the lock.
+
+    \subsubsection{mbox\_stat(q, *count, *space)}
+    This method returns the contents of the fields m-\textgreater count and m-\textgreater space 
+    to the place the arguments point to. 
+    It acquires the lock of the mailbox to ensure that the returned count and greater values
+    match up and refer to the same state of the mailbox. There could be some inconsistency
+    if the process is preempted in between these two reads.
+
+
     \subsection{Process Management}
     \subsubsection{Dynamic Process Loading}
     \subsubsection{File System Format}
