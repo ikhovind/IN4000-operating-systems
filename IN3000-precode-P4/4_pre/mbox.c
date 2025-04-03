@@ -47,6 +47,16 @@ static int space_available(mbox_t * q)
 /* Initialize mailbox system, called by kernel on startup  */
 void mbox_init(void)
 {
+  for (int i = 0; i < MAX_MBOX; i++) {
+    mbox_t * current = &Q[i];
+    current->used = 0;
+    lock_init(&(current->l));
+    condition_init(&(current->moreData));
+    condition_init(&(current->moreSpace));
+    current->count = 0;
+    current->head = 0;
+    current->tail = 0;
+  }
 }
 
 /*
@@ -56,11 +66,27 @@ void mbox_init(void)
  */
 int mbox_open(int key)
 {
+  ASSERT2(key >= 0 && key < MAX_MBOX, "Key for mailbox must be >=0 and <MAX_MBOX");
+  mbox_t* mbox = &Q[key];
+  lock_acquire(&(mbox->l));
+  mbox->used++;
+  lock_release(&(mbox->l));
+  return key;
 }
 
 /* Close the mailbox with handle q  */
 int mbox_close(int q)
 {
+  /* after speaking with the TA it seems that "reclaiming the data
+   * structure" does not mean a whole lot here
+   */
+  mbox_t* mbox = &Q[q];
+  lock_acquire(&(mbox->l));
+  mbox->used--;
+  /* if (mbox->used == 0) 
+   *    reclaim data struct?;
+   */
+  lock_release(&(mbox->l));
 }
 
 /*
@@ -72,15 +98,53 @@ int mbox_close(int q)
  */
 int mbox_stat(int q, int *count, int *space)
 {
+  mbox_t* mbox = &Q[q];
+  lock_acquire(&(mbox->l));
+  count = mbox->count;
+  space = space_available(mbox);
 }
 
 /* Fetch a message from queue 'q' and store it in 'm'  */
 int mbox_recv(int q, msg_t * m)
 {
+  mbox_t* mbox = &Q[q];
+  lock_acquire(&(mbox->l));
+
+  while (mbox->count == 0) {
+    condition_wait(&(mbox->l), &(mbox->moreData));
+  }
+
+  msg_t* msg = (msg_t *) mbox->buffer[mbox->tail]; //TODO adress of this, perhaps?
+  for (int i = 0; i < MSG_SIZE(msg); i++) {
+    *((char *)m + i) = mbox->buffer[(mbox->tail + i) % BUFFER_SIZE];
+  }
+
+  mbox->tail = (mbox->tail + MSG_SIZE(msg)) % BUFFER_SIZE;
+  mbox->count--;
+  condition_signal(&(mbox->moreSpace));
+
+  lock_release(&(mbox->l));
 }
 
 /* Insert 'm' into the mailbox 'q'  */
 int mbox_send(int q, msg_t * m)
 {
+  mbox_t* mbox = &Q[q];
+  lock_acquire(&(mbox->l));
+
+  while (space_available(mbox) < m->size) {
+    condition_wait(&(mbox->l), &(mbox->moreSpace));
+  }
+  /* write message to buffer byte for byte at head pointer */
+  msg_t* m_in_buf = mbox->buffer[mbox->head];
+  for (int i = 0; i < MSG_SIZE(m); i++) {
+     mbox->buffer[(mbox->head + i) % BUFFER_SIZE] = *((char *)m + i);
+  }
+
+  mbox->head = (mbox->head + MSG_SIZE(m)) % BUFFER_SIZE;
+  mbox->count++;
+  condition_signal(&(mbox->moreData));
+
+  lock_release(&(mbox->l));
 }
 
