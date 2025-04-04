@@ -267,6 +267,7 @@ static int mbox;
 
 void keyboard_init(void)
 {
+  mbox = mbox_open(QUEUE);
 }
 
 /*
@@ -276,6 +277,9 @@ void keyboard_init(void)
 
 int getchar(int *c)
 {
+  /* appearantly uses int instead char 
+   * to be able to store EOF value as well */
+  mbox_recv(mbox, c);
   return 1;
 }
 
@@ -285,4 +289,12 @@ int getchar(int *c)
  */
 void putchar(struct character *c)
 {
+  /* create message to put in the mailbox*/
+  char space[CHAR_MSG_SIZE];
+  msg_t *m = (msg_t *) space;
+  m->size = sizeof(char);
+  m->body[0] = c->character;
+
+  /* put message in mailbox for keyboard */
+  mbox_send(mbox, m);
 }
