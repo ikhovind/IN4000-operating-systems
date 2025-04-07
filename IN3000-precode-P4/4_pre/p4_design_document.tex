@@ -5,6 +5,7 @@
 \usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,patterns,decorations, decorations, decorations.pathmorphing}
 \tikzset{elliptic state/.style={draw,ellipse}}
 
+\usepackage[T1]{fontenc}
 \usepackage{amsmath}
 \usepackage[parfill]{parskip} % New line between paragraphs, no indentation
 \usepackage[format=hang, justification=centering]{caption}% or e.g. [format=hang]
@@ -51,7 +52,25 @@
         \thispagestyle{empty}
     \end{titlepage}
 
-    %\section{Introduction}
+    \section{Introduction}
+    For this project, we are expanding our operating system with two new features.
+    We will implement code for supporting message passing between processes, as well
+    as adding support for dynamically loading processes from disk. This will allow
+    us to move away from the constant number of constantly running processes we have now,
+    and allow us to run a processes on the request of the user.
+
+    In order to do this, the precode also includes several new features from P3.
+    For example, the operating system now includes a simple shell, which the
+    user can use to interact with the operating system and run processes.
+
+    Another important new feature is paging. This is a memory management scheme,
+    which allows the operating system to protect kernel memory and separate the
+    memory of different processes. This is required when dynamically loading
+    processes from disk, as we need to make sure that the memory of one process
+    does not interfere with the memory of another process. By using paging,
+    we can ensure that each process has its own memory space, without
+    reserving large parts of memory for each process, even when it is not running.
+
     \section{High level design}
     \subsection{Updated synchronization primitives}
     This project makes use of spinlocks and atomic test and set operations instead of critical sections
@@ -103,7 +122,8 @@
     Mbox\_stat returns the number of messages and the number of free bytes available in the mailbox.
 
     \subsection{Process Management}
-    For this assigment we have to implement two system calls, which play a part in the
+    For this assigment we have to implement two system calls, both of which play a part in
+    the implementation of
     process management. Using these system calls, we can load processes from disk,
     allowing us to dynamically load processes. 
 
@@ -142,7 +162,7 @@
 
     \subsubsection{mbox\_init}
     This function needs to properly initialize all the values for all mailboxes.
-    In the beginning, the maibox is not used, therefore used and count need to be set to 0.
+    In the beginning, the mailbox is not used, therefore used and count need to be set to 0.
     Also, the lock and conditions associated with it need to be initialized.
     Head and tail both point to the beginning of the buffer since it is empty. 
     The beginning of the buffer is the starting address of the first byte of the bufferarray.
@@ -376,8 +396,8 @@
     of the bootblock and is given in number of sectors. We can then pass
     the correct sector number, which will be 1 + os\_size (since the bootblock
     is sector 0), to \texttt{scsi\_read}. We will request to read one sector,
-    which is the size of the program directory. This will read the requested
-    amount of blocks into the given buffer.
+    which is the size of the program directory and pass the given buffer as
+    an output parameter.
 
     \texttt{readdir} will return the number of bytes read, which it gets from
     \texttt{scsi\_read}.
