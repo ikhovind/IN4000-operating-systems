@@ -2,9 +2,10 @@
 
 \usepackage{fancyhdr}
 \usepackage{tikz}
-\usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,}
+\usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,patterns,decorations, decorations, decorations.pathmorphing}
 \tikzset{elliptic state/.style={draw,ellipse}}
 
+\usepackage[T1]{fontenc}
 \usepackage{amsmath}
 \usepackage[parfill]{parskip} % New line between paragraphs, no indentation
 \usepackage[format=hang, justification=centering]{caption}% or e.g. [format=hang]
@@ -52,7 +53,354 @@
     \end{titlepage}
 
     \section{Introduction}
+    For this project, we are expanding our operating system with two new features.
+    We will implement code for supporting message passing between processes, as well
+    as adding support for dynamically loading processes from disk. This will allow
+    us to move away from the constant number of constantly running processes we have now,
+    and allow us to run a processes on the request of the user.
+
+    In order to do this, the precode also includes several new features from P3.
+    For example, the operating system now includes a simple shell, which the
+    user can use to interact with the operating system and run processes.
+
+    Another important new feature is paging. This is a memory management scheme,
+    which allows the operating system to protect kernel memory and separate the
+    memory of different processes. This is required when dynamically loading
+    processes from disk, as we need to make sure that the memory of one process
+    does not interfere with the memory of another process. By using paging,
+    we can ensure that each process has its own memory space, without
+    reserving large parts of memory for each process, even when it is not running.
+
     \section{High level design}
+    \subsection{Updated synchronization primitives}
+    This project makes use of spinlocks and atomic test and set operations instead of critical sections
+    when using synchronization primitives. 
+    This is to reduce the amount of the time that interrupts are disabled.
+    Only when calling a scheduler function are interrupts disabled.
+
+    The spinlock variable "protects" the lock status variable from race conditions 
+    instead of a critical section.
+    The rest remains pretty much the same. 
+    The TAS operation is already implemented.
+
+
+    \subsection{Message passing}
+    For message passing a mailbox mechanism will be implemented. 
+    This will be a bounded buffer as introduced in the slides \textit{ksemaphors p.10}.
+    \begin{figure}[H]
+      \centering
+      \includegraphics[scale=0.3]{designResources/boundedBuffer.png}
+      \caption{Bounded buffer in lecture}
+    \end{figure} 
+    Mailboxes work like a monitor. 
+    Access is protected through a lock and condition variables signal that new space is available
+    or a message can now be received. 
+    Note that a mailbox is a shared resource and therefore all functions (excl. init) have to acquire the 
+    protective spinlock first to avoid race conditions. 
+
+    Mbox\_init() initialises the array Q that contains pointers to all the available mailboxes. 
+    
+    Mbox\_open takes a key (in between 0 and MAX\_MBOX) and returns a pointer directly to the mailbox 
+    that is found at the given index/key. 
+    It also signals, that a process is using the mailbox so that another Mbox\_close does not reset it.
+
+    Mbox\_close is responsible for reclaiming the resources of the mailbox, if no other processes
+    are continueing to use it. 
+
+    Mbox\_send tries to insert a message into the mailbox. If there is no space available the process
+    blocks via a condition variable to be notified when more space is available.
+    Otherwise the message is simply being inserted and the mbox structure updated.
+    In addition to that there will be a signal sent to the condition variable MoreData.
+    Broadcasting does not make sense here because one produced message can only be consumed by
+    exactly on receiver. 
+
+    Mbox\_recv tries to receive the first message in the buffer and save it to the specified location.
+    If the buffer is empty it will block via a condition variable and gets signaled when a message
+    was put in there. Still, the condition (count\textgreater0) must be re-checked upon wakeup 
+    because this is a mesa-style monitor. 
+
+    Mbox\_stat returns the number of messages and the number of free bytes available in the mailbox.
+
+    \subsection{Process Management}
+    For this assigment we have to implement two system calls, both of which play a part in
+    the implementation of
+    process management. Using these system calls, we can load processes from disk,
+    allowing us to dynamically load processes. 
+
+    \texttt{loadproc} is a system call which is used to load a process from disk into
+    memory and add it to the ready queue. This system call will take care of everything
+    form allocating memory for the PCB and the process itself, to adding the processes
+    to the ready queue, making sure that it is ready to run.
+
+    \texttt{readdir} is a system call which is used to read the program directory from
+    disk into a given buffer. This system call has to locate the program directory
+    using the information in the bootblock, it then has to read from the USB into
+    the given buffer, using the provided SCSI functions.
+
+
+
     \section{Low level design}
+    \subsection{Updated locks}
+    The new locking mechanism will ditch the extensive use of critical sections by using atomic test and set operations.
+    The implementation will be according to the slides in the lectures.
+    \begin{figure}[H]
+      \centering
+      \includegraphics[scale=0.5]{designResources/spinlock.png}
+      \caption{Slide from lecture preemptive-hwmutex}
+    \end{figure}
+    Critical section is only entered when scheduler functions are called. 
+    No need to enter them in any lock function. 
+
+    To sum up, now spinlock\_acquire is called instead of enter\_critical and spinlock\_release
+    instead of leave\_critical. The rest remains pretty much the same from P3.
+
+    \subsection{Message Passing}
+    All available mailboxes are stored in the array Q in mbox.c.
+    The amount of mailboxes is limited by the constant MAX\_MBOX.
+
+    It is also important to keep in mind, that messages need to be handled as described in common.h.
+
+    \subsubsection{mbox\_init}
+    This function needs to properly initialize all the values for all mailboxes.
+    In the beginning, the mailbox is not used, therefore used and count need to be set to 0.
+    Also, the lock and conditions associated with it need to be initialized.
+    Head and tail both point to the beginning of the buffer since it is empty. 
+    The beginning of the buffer is the starting address of the first byte of the bufferarray.
+    The buffer itself does not have to be initialised since it only contains valid values
+    after being explicitly written to.
+
+    \subsubsection{mbox\_open(key)}
+    A key n refers to the mailbox at index n in the list Q.
+    Therefore this function simply returns a pointer directly pointing to 
+    the element in the array (\&Q[key]). 
+    In addition to that it increments the used field of the mailbox. 
+    To do that the function first needs to acquire and then release the lock, since the mailbox is 
+    a shared resource. 
+
+    \subsubsection{mbox\_close(q)}
+    After acquiring the lock of the mailbox this function needs to decrease the used counter. 
+    Then release the lock.
+
+    \textcolor{gray}{After speaking with the TA it seems that "reclaim" is quite the strong word here.
+    Please let us know if we are missing major functionality that this should fulfill!}
+
+    \subsubsection{mbox\_recv(q, *m)}
+    First, acquire the lock of the mailbox. Then, check whether there are any messages in 
+    the mailbox (count>0). If not, enqueue in the condition variable moreData to be 
+    notified when a new message has been posted. Re-check the count>0 upon wakeup because
+    this is a mesa-style monitor, also the lock will remain acquired by this process. 
+
+    Now, q->head points to the very first byte of a valid message. 
+    The macro MSG\_SIZE(q-\textgreater head) can now dynamically calculate the size needed to initialise 
+    the space array according to the notes in common.h. Note that variable length arrays
+    are only supported standardly from c99 onwards. 
+
+    Now make *m point to the freed up memory and copy the contents from the queued
+    up message there byte for byte (amount of bytes given by MSG\_SIZE macro).
+    Because the mailbox is a ring buffer it can happen that a message wraps around
+    from the end to the beginning of the array. Therefore it needs to take
+    (base+i)\%buffer\_size as the index for the message in the mailbox.
+
+    To delete the received message from the buffer, the m.tail pointer needs to be moved 
+    to the right according to the size of the message. Note that in security critical applications
+    it may not be wise to keep the information around like that but should rather fully erase it. 
+    Lastly, moreSpace is signaled (not broadcasted!), count is decremented and the lock released. 
+
+    \subsubsection{mbox\_send(q, *m)}
+    First, acquire the lock of the mailbox. Then, check whether there is enough
+    space in the ring buffer to fit the message (space\_available(m)\textgreater MSG\_SIZE(m)).
+    Do not simply use m.size because the size field itself needs to fit as well. 
+    If there is no space, queue up for condition moreSpace and recheck condition
+    upon wakeup. 
+
+    Now the message is moved into the space after the m-\textgreater tail pointer byte for byte.
+    Because the mailbox is a ring buffer it can happen that a message wraps around
+    from the end to the beginning of the array. Therefore it needs to take
+    (base+i)\%buffer\_size as the index for the message in the mailbox.
+
+    Since there is a new message in the buffer now, the condition moreData 
+    is signaled. Not broadcasted, because one message can only be consumed once.
+    Also m.count is incremented and the m.head pointer is moved according to the size of the 
+    message to point to the next available free byte. 
+
+    Lastly, release the lock.
+
+    \subsubsection{mbox\_stat(q, *count, *space)}
+    This method returns the contents of the fields m-\textgreater count and m-\textgreater space 
+    to the place the arguments point to. 
+    It acquires the lock of the mailbox to ensure that the returned count and greater values
+    match up and refer to the same state of the mailbox. There could be some inconsistency
+    if the process is preempted in between these two reads.
+
+
+    \subsection{Process Management}
+    \subsubsection{File System Format}
+    In order for us to dynamically load processes we need to be able to
+    store them on disk. This requires a file system, although in our
+    use case this can be a very simple one. We have been given the format
+    and the usage of this file system in the precode. The format is as 
+    follows, the first sector (512 bytes) contains the bootblock. If the
+    USB contains a kernel image, then the kernel image immediately succeeds
+    the bootblock, and occupies ``os\_size`` sectors, which is a variable
+    stored in the bootblock. 
+
+    The process directory is located in the next
+    sector after the kernel image. If the kernel image is not present then
+    the process directory occupies the sector immediately succeeding the bootblock.
+    The process directory is 512 bytes, and contains the sector number
+    of each extra process in the image, as well as each process' size, given
+    in the number of 512 byte sectors it occupies. Both the size and the
+    pointer to the start location will be 4 bytes each, meaning each process
+    will take up 8 bytes in the process directory. This means that the maximum
+    number of processes that can be stored on the disk is \(\frac{512}{8} = 64\).
+    Below you can see a simple drawing of the memory layout, with two processes:
+
+    
+    \begin{figure}[H] \label{memoryimage}
+    \begin{center}
+        \begin{tikzpicture}
+
+        % Define the width and height of a memory slot
+        \def\slotwidth{3}
+        \def\slotheight{1}
+
+        \node[draw,
+            rectangle,
+            minimum width=\slotwidth cm,
+            minimum height=\slotheight cm
+        ] (bootblock) at (0, 0 cm) {};
+
+        \node[tape,
+            draw,
+            tape bend top=none,
+            tape bend height=2mm,
+            minimum width=\slotwidth cm,
+            minimum height=2*\slotheight cm
+        ] (kernel1) at (0, -1.4*\slotheight cm) {};
+
+
+        \node[draw,
+            rectangle,
+            minimum width=\slotwidth cm,
+            minimum height=\slotheight cm
+        ] (pd) at (0, -3.8*\slotheight cm) {};
+
+        \node[draw,
+            rectangle,
+            minimum width=\slotwidth cm,
+            minimum height=\slotheight cm
+        ] (p1) at (0, -4.8*\slotheight cm) {};
+
+        \node[draw,
+            rectangle,
+            minimum width=\slotwidth cm,
+            minimum height=\slotheight cm
+        ] (p2) at (0, -5.8*\slotheight cm) {};
+
+
+        % Label slots with addresses and descriptions
+        \node at (bootblock) {Bootblock};
+        \node[right] at (bootblock.south east) {1 sector};
+        \node[text width=\slotwidth + 3 cm,text centered] at (kernel1) {Kernel image (optional)};
+        \node[right] at (kernel1.south east) {1 + os\_size sectors};
+        \node at (pd) {Process directory};
+        \node[right] at (pd.south east) {2 + os\_size sectors};
+        \node at (p1) {process 1};
+        \node[right] at (p1.south east) {3 + os\_size sectors};
+        \node at (p2) {process 2};
+        \node[right] at (p2.south east) {4 + os\_size sectors};
+
+        \path (kernel1) -- node[auto=false]{\vdots} (pd);
+
+        % % Draw labels indicating lower and higher memory addresses
+        % \node[left] at (slot0.west) {Lower Address};
+        % \node[left] at (slot4.west) {Higher Address};
+
+        % Optionally, add lines to separate slots
+        %\foreach \i in {0,...,3} {
+        %    \draw[dashed] (\slotwidth/2, -\i*\slotheight) -- (\slotwidth/2, -(\i+1)*\slotheight);
+        %}
+
+        \end{tikzpicture}
+    \end{center}
+    \caption{Example memory layout with two processes}
+    \end{figure}
+
+
+    \subsubsection{Allocating memory for a process}
+    When loading a new process from disk into memory, we need to allocate memory
+    for this process. Because we are using a fixed size process directory, we
+    can then use a fixed size PCB table as well to hold all the processes
+    which have been loaded into memory. This PCB table is initialized with a
+    value of 128, which means that we can support up to 64 processes due to
+    the process directory and between 64 and 128 threads, depending on how
+    many processes we have.
+
+    Allocating memory for a PCB is done through the \texttt{pcb\_alloc} function
+    in \texttt{kernel.c}. This simply iterates the \texttt{next\_free\_pcb},
+    inserts the old value into the ready queue, and returns a pointer to the old
+    value. This is done as part of creating a new processes in the \texttt{create\_process}
+    function in \texttt{kernel.c}. This function sets up the kernel and user stacks
+    \texttt{create\_process} is used when loading the processes into memory from
+    USB, see \ref{loadproc} for more details on how this is handled.
+
+    % \textbf{Todo - What exactly is address space in this context?}
+
+    In addition to allocating memory for a PCB, we also need to allocate
+    memory for the process itself. This is done through the \texttt{alloc\_memory}
+    function. This will allocate main memory which a process can then be copied
+    into.
+
+    When a process exits, the memory is not freed, so if too many processes
+    are loaded then we run out of free memory.
+
+    % mention:
+    % \begin{itemize}
+    %     \item How is the location of the user and the kernel stack decided?
+    % \end{itemize}
+
+    \subsubsection{loadproc} \label{loadproc}
+    In order to run a program stored on the disk, we need to be able to tell
+    the operating system to load a program into memory. This is done through
+    the \texttt{loadproc} system call, which then invokes \texttt{loadproc}
+    from \texttt{kernel.c}. This function takes two arguments, \texttt{location}
+    and \texttt{size}. \texttt{location} is the sector number on the disk, while
+    \texttt{size} is the number of sectors this process occupies. 
+
+    The first thing
+    this system call handler needs to do, is load the desired processes from disk
+    into memory. In order to do this, we first need to allocate memory. This is
+    done by using the \texttt{alloc\_memory} function from \texttt{memory.c}.
+    The size we need to allocate is given by the size of the process on disk
+    in bytes, as well as the size of the user stack, which will be 0x2000 bytes.
+
+    After allocating the necessary memory, \texttt{alloc\_memory} will return a
+    pointer to the base address of this newly allocated memory. This can then
+    be used when reading the image from disk. By passing the returned pointer to
+    \texttt{scsi\_read}, along with the start sector and the number of sectors
+    we want to read.
+
+    After we have read the process into memory, we can then  invoke \texttt{create\_process}.
+    This add the process to the ready queue, as well as set up the stacks and any other
+    required data. \texttt{create\_process} expects arguments containing the base
+    address in physical memory, as well as the size of the process image in bytes.
+    The base address of a given process is the same as the value returned from
+    \texttt{alloc\_memory}, while the size is the number of bytes we allocated.
+
+    \subsubsection{readdir}
+    Readdir is a system call which which is used to read the program directory
+    into a given buffer. The first thing \texttt{readdir} has to do is locate
+    the program directory in the file system. In order to do this, we need to
+    know how many sectors the kernel occupies. This can be found by reading
+    \texttt{os\_size} from the bootblock. This is located at the third byte
+    of the bootblock and is given in number of sectors. We can then pass
+    the correct sector number, which will be 1 + os\_size (since the bootblock
+    is sector 0), to \texttt{scsi\_read}. We will request to read one sector,
+    which is the size of the program directory and pass the given buffer as
+    an output parameter.
+
+    \texttt{readdir} will return the number of bytes read, which it gets from
+    \texttt{scsi\_read}.
+
 \end{document}
 
