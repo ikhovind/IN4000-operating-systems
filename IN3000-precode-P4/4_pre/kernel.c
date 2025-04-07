@@ -720,6 +720,10 @@ int readdir(unsigned char *buf)
  */
 int loadproc(int location, int size)
 {
+    uint32_t mem_adr = alloc_memory(size * SECTOR_SIZE + STACK_SIZE);
+    int r = scsi_read(location, size, (char*)mem_adr);
+    create_process(mem_adr, size * SECTOR_SIZE);
+    return r;
 }
 
 
