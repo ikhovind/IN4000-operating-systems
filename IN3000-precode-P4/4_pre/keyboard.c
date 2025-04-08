@@ -279,7 +279,16 @@ int getchar(int *c)
 {
   /* appearantly uses int instead char 
    * to be able to store EOF value as well */
-  mbox_recv(mbox, c);
+
+  /* create space for received message */
+  char space[CHAR_MSG_SIZE];
+  msg_t *m = (msg_t *) space;
+  /* receive message to space */
+  mbox_recv(mbox, m);
+  ASSERT(m->size = CHAR_MSG_SIZE);
+  /* extract character from message */
+  *c = m->body[0];
+  /* function expects msg_t* instead of int* like c!! */
   return 1;
 }
 

@@ -100,8 +100,8 @@ int mbox_stat(int q, int *count, int *space)
 {
   mbox_t* mbox = &Q[q];
   lock_acquire(&(mbox->l));
-  count = mbox->count;
-  space = space_available(mbox);
+  *count = mbox->count;
+  *space = space_available(mbox);
 }
 
 /* Fetch a message from queue 'q' and store it in 'm'  */
@@ -136,7 +136,6 @@ int mbox_send(int q, msg_t * m)
     condition_wait(&(mbox->l), &(mbox->moreSpace));
   }
   /* write message to buffer byte for byte at head pointer */
-  msg_t* m_in_buf = mbox->buffer[mbox->head];
   for (int i = 0; i < MSG_SIZE(m); i++) {
      mbox->buffer[(mbox->head + i) % BUFFER_SIZE] = *((char *)m + i);
   }
