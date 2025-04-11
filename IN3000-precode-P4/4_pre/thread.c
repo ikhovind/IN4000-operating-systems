@@ -71,21 +71,18 @@ void lock_init(lock_t * l)
 
 void lock_acquire(lock_t * l)
 {
-  rsprintf("Acquiring lock");
   spinlock_acquire(&(l->spinlock));
   if(l->status == LOCKED) {
     block(&(l->waiting), &(l->spinlock)); // releases the spinlock
-    spinlock_acquire(&(l->spinlock));
   }
   else { /* lock is available */
     l->status = LOCKED;
+    spinlock_release(&(l->spinlock));
   }
-  spinlock_release(&(l->spinlock));
 }
 
 void lock_release(lock_t * l)
 {
-  rsprintf("Releasing lock");
   spinlock_acquire(&(l->spinlock));
   if (l->waiting != NULL) {
     // Unblock the first thread in the queue
@@ -108,14 +105,13 @@ void condition_init(condition_t * c)
  * unlock m and block the thread (enqued on c), when unblocked acquire
  * lock m
  */
+/* SPINLOCK NUR BENUTZEN UM AUF DIE WAITING Q / CONDITION ZUZUGREIFEN */
 void condition_wait(lock_t * m, condition_t * c)
 {
   spinlock_acquire(&(c->spinlock));
   lock_release(m);
-  block(&(c->waiting), &(c->spinlock)); // releases spinlock
-  spinlock_acquire(&(c->spinlock));
+  block(&(c->waiting), &(c->spinlock)); // releases the spinlock
   lock_acquire(m);
-  spinlock_release(&(c->spinlock));
 }
 
 /* unblock first thread enqued on c */
