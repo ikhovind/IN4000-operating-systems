@@ -105,7 +105,6 @@ void condition_init(condition_t * c)
  * unlock m and block the thread (enqued on c), when unblocked acquire
  * lock m
  */
-/* SPINLOCK NUR BENUTZEN UM AUF DIE WAITING Q / CONDITION ZUZUGREIFEN */
 void condition_wait(lock_t * m, condition_t * c)
 {
   spinlock_acquire(&(c->spinlock));
