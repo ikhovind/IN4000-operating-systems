@@ -277,18 +277,18 @@ void keyboard_init(void)
 
 int getchar(int *c)
 {
-  /* appearantly uses int instead char 
+  /* appearantly uses int instead of char 
    * to be able to store EOF value as well */
 
   /* create space for received message */
-  char space[CHAR_MSG_SIZE];
+  char space[CHAR_MSG_SIZE]; // creates space for int(size)+char(character)
   msg_t *m = (msg_t *) space;
+  m->size = sizeof(char);
   /* receive message to space */
   mbox_recv(mbox, m);
   ASSERT(m->size = CHAR_MSG_SIZE);
   /* extract character from message */
   *c = m->body[0];
-  /* function expects msg_t* instead of int* like c!! */
   return 1;
 }
 
@@ -298,6 +298,8 @@ int getchar(int *c)
  */
 void putchar(struct character *c)
 {
+ // Can this interrupt be preempted??? 
+ // -> yes, it actually can...
   /* create message to put in the mailbox*/
   char space[CHAR_MSG_SIZE];
   msg_t *m = (msg_t *) space;

@@ -102,6 +102,7 @@ int mbox_stat(int q, int *count, int *space)
   lock_acquire(&(mbox->l));
   *count = mbox->count;
   *space = space_available(mbox);
+  lock_release(&(mbox->l));
 }
 
 /* Fetch a message from queue 'q' and store it in 'm'  */
@@ -113,11 +114,18 @@ int mbox_recv(int q, msg_t * m)
   while (mbox->count == 0) {
     condition_wait(&(mbox->l), &(mbox->moreData));
   }
-
-  msg_t* msg = (msg_t *) mbox->buffer[mbox->tail]; //TODO adress of this, perhaps?
+  
+  msg_t* msg = (msg_t *) &(mbox->buffer[mbox->tail]);
+ // this MSG_SIZE(msg) is the problem I think, because simply using
+ // msg.size does not work in every scenario (like end of buffer)
+ // this is my proposal (that works until proc3=76 -> exc. invalid msg size)
+  // int msg_size = 0;
+  // for (int i = 0; i < sizeof(int); i++) {
+  //   msg_size |= (mbox->buffer[(mbox->tail + i) % BUFFER_SIZE] & 0xFF) << (i * 8);
+  // }
   for (int i = 0; i < MSG_SIZE(msg); i++) {
     *((char *)m + i) = mbox->buffer[(mbox->tail + i) % BUFFER_SIZE];
-  }
+  } //THIS PART IS WHERE THE INVALID OPCODE HAPPENS!! when i=10528 and MSG_SIZE(msg)=131256
 
   mbox->tail = (mbox->tail + MSG_SIZE(msg)) % BUFFER_SIZE;
   mbox->count--;
@@ -132,6 +140,10 @@ int mbox_send(int q, msg_t * m)
   mbox_t* mbox = &Q[q];
   lock_acquire(&(mbox->l));
 
+  if (MSG_SIZE(m) > BUFFER_SIZE) {
+    return -1; // msg too large for buffer (TODO nicer error msg)
+  }
+
   while (space_available(mbox) < m->size) {
     condition_wait(&(mbox->l), &(mbox->moreSpace));
   }
@@ -145,5 +157,22 @@ int mbox_send(int q, msg_t * m)
   condition_signal(&(mbox->moreData));
 
   lock_release(&(mbox->l));
+}
+
+int mbox_try_send(int q, msg_t * m) 
+{
+  mbox_t* mbox = &Q[q];
+
+  if ((mbox->l.status == LOCKED) || (space_available(mbox) < m->size))
+    return -1; // avoid block, omit keystroke
+
+  /* write message to buffer byte for byte at head pointer */
+  for (int i = 0; i < MSG_SIZE(m); i++) {
+     mbox->buffer[(mbox->head + i) % BUFFER_SIZE] = *((char *)m + i);
+  }
+  
+  mbox->head = (mbox->head + MSG_SIZE(m)) % BUFFER_SIZE;
+  mbox->count++;
+  condition_signal(&(mbox->moreData));
 }
 
