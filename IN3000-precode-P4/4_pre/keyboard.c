@@ -280,13 +280,15 @@ int getchar(int *c)
   /* appearantly uses int instead of char 
    * to be able to store EOF value as well */
 
-  /* create space for received message */
-  char space[CHAR_MSG_SIZE]; // creates space for int(size)+char(character)
+  /* create space for received message (sizeof(int)+sizeof(char)) */
+  char space[CHAR_MSG_SIZE]; 
   msg_t *m = (msg_t *) space;
   m->size = sizeof(char);
+
   /* receive message to space */
   mbox_recv(mbox, m);
   ASSERT(m->size = CHAR_MSG_SIZE);
+  
   /* extract character from message */
   *c = m->body[0];
   return 1;
@@ -298,14 +300,20 @@ int getchar(int *c)
  */
 void putchar(struct character *c)
 {
- // Can this interrupt be preempted??? 
- // -> yes, it actually can...
+  /* This handler needs to enter a critical section to keep the order
+   * and integrity of the typed characters without using the spinlock.
+   * This does not mean that other keystrokes are immediately lost
+   * because the keyboard itself keeps a hardware buffer */
+  enter_critical();
+
   /* create message to put in the mailbox*/
   char space[CHAR_MSG_SIZE];
   msg_t *m = (msg_t *) space;
   m->size = sizeof(char);
   m->body[0] = c->character;
 
-  /* put message in mailbox for keyboard */
-  mbox_send(mbox, m);
+  /* put message in mailbox for keyboard without option to block */
+  mbox_try_send(mbox, m);
+
+  leave_critical();
 }
