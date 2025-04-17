@@ -162,11 +162,13 @@ int mbox_send(int q, msg_t * m)
   lock_release(&(mbox->l));
 }
 
+/* must be called within critcal section and can only be used with
+ * one single producer */
 int mbox_try_send(int q, msg_t * m) 
 {
   mbox_t* mbox = &Q[q];
 
-  if ((mbox->l.status == LOCKED) || (space_available(mbox) < m->size))
+  if (space_available(mbox) < m->size)
     return -1; // avoid block, omit keystroke
 
   /* write message to buffer byte for byte at head pointer */
