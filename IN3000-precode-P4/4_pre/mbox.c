@@ -123,9 +123,14 @@ int mbox_recv(int q, msg_t * m)
   // for (int i = 0; i < sizeof(int); i++) {
   //   msg_size |= (mbox->buffer[(mbox->tail + i) % BUFFER_SIZE] & 0xFF) << (i * 8);
   // }
+  rsprintf("Mailbox %d Attempting to copy %d bytes\n", q, MSG_SIZE(msg));
+  rsprintf("Mailbox %d, msg tail is %d\n", q, mbox->tail);
+  rsprintf("Mailbox %d, msg->size is %d\n", q, msg->size);
+  //m->size = msg->size;
   for (int i = 0; i < MSG_SIZE(msg); i++) {
     *((char *)m + i) = mbox->buffer[(mbox->tail + i) % BUFFER_SIZE];
   } //THIS PART IS WHERE THE INVALID OPCODE HAPPENS!! when i=10528 and MSG_SIZE(msg)=131256
+  rsprintf("Copied %d bytes\n", MSG_SIZE(msg));
 
   mbox->tail = (mbox->tail + MSG_SIZE(msg)) % BUFFER_SIZE;
   mbox->count--;
@@ -134,19 +139,26 @@ int mbox_recv(int q, msg_t * m)
   lock_release(&(mbox->l));
 }
 
+int has_continius_int(mbox_t* q) {
+  return BUFFER_SIZE - q->head >= 4;
+}
+
 /* Insert 'm' into the mailbox 'q'  */
 int mbox_send(int q, msg_t * m)
 {
   mbox_t* mbox = &Q[q];
   lock_acquire(&(mbox->l));
+  rsprintf("Sending message with size %d in mailbox %d\n", MSG_SIZE(m), q);
 
   if (MSG_SIZE(m) > BUFFER_SIZE) {
     return -1; // msg too large for buffer (TODO nicer error msg)
   }
 
-  while (space_available(mbox) < m->size) {
+  while (space_available(mbox) < MSG_SIZE(m) || !has_continius_int(mbox)) {
     condition_wait(&(mbox->l), &(mbox->moreSpace));
   }
+  rsprintf("Mailbox %d, Enough space for %d bytes with head %d and tail %d\n", q, MSG_SIZE(m), mbox->head, mbox->tail);
+  rsprintf("Has continius int check is %d\n", BUFFER_SIZE - mbox->tail);
   /* write message to buffer byte for byte at head pointer */
   for (int i = 0; i < MSG_SIZE(m); i++) {
      mbox->buffer[(mbox->head + i) % BUFFER_SIZE] = *((char *)m + i);
