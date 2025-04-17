@@ -86,6 +86,7 @@ int main(void)
 
     /* check if recived message is correct */
     if (m->size != size) {
+      rsprintf("Expected size %d, but got %d\n", size, m->size);
       scrprintf(PROC4_LINE, 15, "Error:   ");
       scrprintf(PROC4_LINE + 1, 15, "Invalid size");
       exit();
