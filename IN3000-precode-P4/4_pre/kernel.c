@@ -704,6 +704,13 @@ void print_status(int time)
      scrprintf(base + i, j, " ");
 }
 
+unsigned char bootblock_buf[SECTOR_SIZE];
+
+int os_size = -1;
+
+char program_dir_ready = -1;
+
+char program_directory[SECTOR_SIZE];
 /*
  * Read the directory from the usb and copy it to the
  * user provided buf.
@@ -713,11 +720,25 @@ void print_status(int time)
 int readdir(unsigned char *buf)
 {
     // read bootblock first to find kernel size
-    unsigned char bootblock_buf[SECTOR_SIZE];
-    scsi_read(0, 1, bootblock_buf);
-    int os_size = bootblock_buf[2];
-    // Program directory is located immediately after kernel
-    return scsi_read(1 + os_size, 1, (char*)buf);
+    if (os_size == -1) {
+        scsi_read(0, 1, bootblock_buf);
+        os_size = bootblock_buf[2];
+    }
+
+    // For some reason get different values if we read it twice??
+    if (program_dir_ready != 1) {
+        // TODO - Should we return number of bytes read, or just 0/1?
+        int rc = scsi_read(1 + os_size, 1, program_directory);
+        if (rc != SCSI_RC_GOOD) {
+            return -1;
+        }
+        program_dir_ready = 1;
+    }
+
+    for (int i = 0; i < SECTOR_SIZE; i++) {
+        buf[i] = program_directory[i];
+    }
+    return 0;
 }
 
 /* Load a process from disk.
@@ -726,9 +747,10 @@ int readdir(unsigned char *buf)
  */
 int loadproc(int location, int size)
 {
+    rsprintf("Loading process from %d, size %d\n", location, size);
     uint32_t mem_adr = alloc_memory(size * SECTOR_SIZE + STACK_SIZE);
     int r = scsi_read(location, size, (char*)mem_adr);
-    create_process(mem_adr, size * SECTOR_SIZE);
+    create_process(mem_adr, size * SECTOR_SIZE + STACK_SIZE);
     return r;
 }
 
