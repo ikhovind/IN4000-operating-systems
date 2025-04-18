@@ -713,7 +713,7 @@ void print_status(int time)
 int readdir(unsigned char *buf)
 {
     // read bootblock first to find kernel size
-    char bootblock_buf[SECTOR_SIZE];
+    unsigned char bootblock_buf[SECTOR_SIZE];
     scsi_read(0, 1, bootblock_buf);
     int os_size = bootblock_buf[2];
     // Program directory is located immediately after kernel
