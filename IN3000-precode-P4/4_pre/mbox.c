@@ -139,10 +139,9 @@ int mbox_send(int q, msg_t * m)
 {
   mbox_t* mbox = &Q[q];
   lock_acquire(&(mbox->l));
-  rsprintf("Sending message with size %d in mailbox %d\n", MSG_SIZE(m), q);
 
   if (MSG_SIZE(m) > BUFFER_SIZE) {
-    rsprintf("mbox_send() error in mailbox %d: Message size exceeds buffer size (%d bytes). \n", q, BUFFER_SIZE);
+    rsprintf("mbox_send() error in mailbox %d: Message size exceeds mbox buffer size (%d bytes). \n", q, BUFFER_SIZE);
     return -1;
   }
 
