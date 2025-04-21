@@ -710,7 +710,7 @@ int os_size = -1;
 
 char program_dir_ready = -1;
 
-char program_directory[SECTOR_SIZE];
+unsigned char program_directory[SECTOR_SIZE];
 /*
  * Read the directory from the usb and copy it to the
  * user provided buf.
@@ -725,20 +725,16 @@ int readdir(unsigned char *buf)
         os_size = bootblock_buf[2];
     }
 
-    // For some reason get different values if we read it twice??
-    if (program_dir_ready != 1) {
-        // TODO - Should we return number of bytes read, or just 0/1?
-        int rc = scsi_read(1 + os_size, 1, program_directory);
-        if (rc != SCSI_RC_GOOD) {
-            return -1;
-        }
-        program_dir_ready = 1;
-    }
+    int rc = scsi_read(1 + os_size, 1, program_directory);
 
+    if (rc != 0) {
+        rsprintf("Error reading program directory\n");
+        return rc;
+    }
     for (int i = 0; i < SECTOR_SIZE; i++) {
         buf[i] = program_directory[i];
     }
-    return 0;
+    return rc;
 }
 
 /* Load a process from disk.
@@ -749,6 +745,8 @@ int loadproc(int location, int size)
 {
     rsprintf("Loading process from %d, size %d\n", location, size);
     uint32_t mem_adr = alloc_memory(size * SECTOR_SIZE + STACK_SIZE);
+    rsprintf("Reading from location %d, size %d\n", location, size);
+    // is mem_adr a virtual address here??
     int r = scsi_read(location, size, (char*)mem_adr);
     create_process(mem_adr, size * SECTOR_SIZE + STACK_SIZE);
     return r;
