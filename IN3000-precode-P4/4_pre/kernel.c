@@ -725,9 +725,10 @@ int readdir(unsigned char *buf)
         os_size = bootblock_buf[2];
     }
 
+    // cache, as *buf is a virtual address
     int rc = scsi_read(1 + os_size, 1, program_directory);
 
-    if (rc != 0) {
+    if (rc < 0) {
         rsprintf("Error reading program directory\n");
         return rc;
     }
@@ -746,8 +747,11 @@ int loadproc(int location, int size)
     rsprintf("Loading process from %d, size %d\n", location, size);
     uint32_t mem_adr = alloc_memory(size * SECTOR_SIZE + STACK_SIZE);
     rsprintf("Reading from location %d, size %d\n", location, size);
-    // is mem_adr a virtual address here??
     int r = scsi_read(location, size, (char*)mem_adr);
+    if (r < 0) {
+        rsprintf("Error loading process from disk\n");
+        return r;
+    }
     create_process(mem_adr, size * SECTOR_SIZE + STACK_SIZE);
     return r;
 }
