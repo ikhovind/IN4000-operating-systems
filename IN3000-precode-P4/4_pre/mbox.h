@@ -50,6 +50,9 @@ int mbox_recv(int q, msg_t * m);
 
 /* Insert m into the mailbox q  */
 int mbox_send(int q, msg_t * m);
+/* Tries to insert m into mailbox q but might fail
+ * because it avoids blocking. Returns -1 if m was omitted. */
+int mbox_try_send(int q, msg_t * m);
 
 /* Debug function  */
 void print_mbox_status(void);

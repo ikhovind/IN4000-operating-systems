@@ -47,6 +47,16 @@ static int space_available(mbox_t * q)
 /* Initialize mailbox system, called by kernel on startup  */
 void mbox_init(void)
 {
+  for (int i = 0; i < MAX_MBOX; i++) {
+    mbox_t * current = &Q[i];
+    current->used = 0;
+    lock_init(&(current->l));
+    condition_init(&(current->moreData));
+    condition_init(&(current->moreSpace));
+    current->count = 0;
+    current->head = 0;
+    current->tail = 0;
+  }
 }
 
 /*
@@ -56,11 +66,27 @@ void mbox_init(void)
  */
 int mbox_open(int key)
 {
+  ASSERT2(key >= 0 && key < MAX_MBOX, "Key for mailbox must be >=0 and <MAX_MBOX");
+  mbox_t* mbox = &Q[key];
+  lock_acquire(&(mbox->l));
+  mbox->used++;
+  lock_release(&(mbox->l));
+  return key;
 }
 
 /* Close the mailbox with handle q  */
 int mbox_close(int q)
 {
+  /* after speaking with the TA it seems that "reclaiming the data
+   * structure" does not mean a whole lot here
+   */
+  mbox_t* mbox = &Q[q];
+  lock_acquire(&(mbox->l));
+  mbox->used--;
+  /* if (mbox->used == 0) 
+   *    reclaim data struct?;
+   */
+  lock_release(&(mbox->l));
 }
 
 /*
@@ -72,15 +98,85 @@ int mbox_close(int q)
  */
 int mbox_stat(int q, int *count, int *space)
 {
+  mbox_t* mbox = &Q[q];
+  lock_acquire(&(mbox->l));
+  *count = mbox->count;
+  *space = space_available(mbox);
+  lock_release(&(mbox->l));
 }
 
 /* Fetch a message from queue 'q' and store it in 'm'  */
 int mbox_recv(int q, msg_t * m)
 {
+  mbox_t* mbox = &Q[q];
+  lock_acquire(&(mbox->l));
+
+  while (mbox->count == 0) {
+    condition_wait(&(mbox->l), &(mbox->moreData));
+  }
+
+  // find size of to be received msg in the sizeof(int) bytes after tail index
+  int msg_size = 0;
+  for (int i = 0; i < sizeof(int); i++) {
+    msg_size |= (mbox->buffer[(mbox->tail + i) % BUFFER_SIZE] & 0xFF) << (i * 8);
+  }
+  mbox->tail = (mbox->tail + sizeof(int)) % BUFFER_SIZE;
+  m->size = msg_size;
+
+  // move content bytes
+  for (int i = 0; i < msg_size; i++) {
+    m->body[i] = mbox->buffer[(mbox->tail + i) % BUFFER_SIZE];
+  }
+  mbox->tail = (mbox->tail + msg_size) % BUFFER_SIZE;
+
+  mbox->count--;
+  condition_signal(&(mbox->moreSpace));
+  lock_release(&(mbox->l));
 }
 
 /* Insert 'm' into the mailbox 'q'  */
 int mbox_send(int q, msg_t * m)
 {
+  mbox_t* mbox = &Q[q];
+  lock_acquire(&(mbox->l));
+
+  if (MSG_SIZE(m) > BUFFER_SIZE) {
+    rsprintf("mbox_send() error in mailbox %d: Message size exceeds mbox buffer size (%d bytes). \n", q, BUFFER_SIZE);
+    return -1;
+  }
+
+  while (space_available(mbox) < MSG_SIZE(m)) {
+    condition_wait(&(mbox->l), &(mbox->moreSpace));
+  }
+
+  /* write message to buffer byte for byte at head pointer */
+  for (int i = 0; i < MSG_SIZE(m); i++) {
+     mbox->buffer[(mbox->head + i) % BUFFER_SIZE] = *((char *)m + i);
+  }
+
+  mbox->head = (mbox->head + MSG_SIZE(m)) % BUFFER_SIZE;
+  mbox->count++;
+  condition_signal(&(mbox->moreData));
+
+  lock_release(&(mbox->l));
+}
+
+/* must be called within critcal section and can only be used with
+ * one single producer */
+int mbox_try_send(int q, msg_t * m) 
+{
+  mbox_t* mbox = &Q[q];
+
+  if (space_available(mbox) < m->size)
+    return -1; // avoid block, omit keystroke
+
+  /* write message to buffer byte for byte at head pointer */
+  for (int i = 0; i < MSG_SIZE(m); i++) {
+     mbox->buffer[(mbox->head + i) % BUFFER_SIZE] = *((char *)m + i);
+  }
+  
+  mbox->head = (mbox->head + MSG_SIZE(m)) % BUFFER_SIZE;
+  mbox->count++;
+  condition_signal(&(mbox->moreData));
 }
 
