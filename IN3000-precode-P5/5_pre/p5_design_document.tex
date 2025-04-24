@@ -1,0 +1,60 @@
+\documentclass{article}
+
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,patterns,decorations, decorations, decorations.pathmorphing}
+\tikzset{elliptic state/.style={draw,ellipse}}
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage[parfill]{parskip} % New line between paragraphs, no indentation
+\usepackage[format=hang, justification=centering]{caption}% or e.g. [format=hang]
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{todonotes}
+\usepackage{graphicx}
+\usepackage[normalem]{ulem}
+\usepackage{listings}
+\usepackage{marginnote}
+\usepackage{arydshln}
+
+\graphicspath{ {./DesignResources/} }
+
+\addtolength{\oddsidemargin}{-.400in}
+\addtolength{\evensidemargin}{-.000in}
+\addtolength{\textwidth}{0.8in}
+
+\pagestyle{fancy}
+\fancyhead[L]{IN3000/IN4000 - Group 2 - P5} % left header
+\fancyhead[R]{Candidate No. 150003 \& 155019} % right header
+\renewcommand{\headrulewidth}{0pt} % remove the horizontal line
+
+\AddToHook{cmd/section/before}{\clearpage}
+
+\newcommand\topwg[2]{%
+  \makebox[3ex][l]{\makebox[2ex][r]{\tiny{#1}}}\belowbaseline[-.3\ht\strutbox]{#2}
+}
+\pagenumbering{arabic}
+
+
+\title{IN4000/IN3000 - Spring 2025 \\
+\large Group 2 \\
+\vspace{0.5cm}
+\large P5 Design Document
+}
+\author{Candidate No. 150003 \& 155019}
+\date{\today}
+
+\begin{document}
+    \begin{titlepage}
+        \maketitle
+        \thispagestyle{empty}
+    \end{titlepage}
+
+    \section{Introduction}
+    \section{High level design}
+    \section{Low level design}
+
+\end{document}
+
