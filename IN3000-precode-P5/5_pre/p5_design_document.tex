@@ -56,6 +56,17 @@
     \section{High level design}
     \section{Low level design}
     \subsection{Two-level page table}
+    When setting up paging, the first thing the operating system needs
+    to do is to create a minimum of two page table. One has to be the
+    page directory, which will index into the lower page tables. The
+    upper 20 bits of the physical address of the page directory are stored
+    in CR3, from bit 31 to 11. Because the page directory must start
+    on a 4KB address boundary, the lower 12 bits have to be zero.
+    After having set up the basic page tables, the OS must enable paging.
+    This is done by setting bit 31 of the CR0 register.
+
+
+    In order to enable paging, the OS must set bit 31 of the CR0 register.
     \begin{quote}
         The linear address of the base of the GDT is contained in the GDT register (GDTR); the linear address of the LDT is
         contained in the LDT register (LDTR).
