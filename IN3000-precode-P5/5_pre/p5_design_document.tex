@@ -18,6 +18,7 @@
 \usepackage{listings}
 \usepackage{marginnote}
 \usepackage{arydshln}
+\usepackage{bytefield}
 
 \graphicspath{ {./DesignResources/} }
 
@@ -65,8 +66,83 @@
     After having set up the basic page tables, the OS must enable paging.
     This is done by setting bit 31 of the CR0 register.
 
+    \subsubsection{Page directory format}
+    The page directory will be an array of 1024 32-bit integers.
+    Each 32-bit entry willl define a single lower level page table,
+    with the following format:
 
-    In order to enable paging, the OS must set bit 31 of the CR0 register.
+    \begin{figure}[H]
+        \centering
+        \begin{bytefield}[bitformatting={\small},
+            bitwidth=auto,
+            endianness=little]{32}
+            \bitheader{0-31} \\
+            \bitbox{1}{\tiny P} & 
+            \bitbox{1}{\tiny W} & 
+            \bitbox{1}{\tiny U/S} & 
+            \bitbox{1}{\tiny \rotatebox{90}{PWT}} & 
+            \bitbox{1}{\tiny \rotatebox{90}{PCD}} & 
+            \bitbox{1}{\tiny A} & 
+            \bitbox{1}{0} & 
+            \bitbox{1}{\tiny PS} & 
+            \bitbox{1}{0} & 
+            \bitbox{3}{\tiny Avail} & 
+            \bitbox{20}{Page table address} \\
+        \end{bytefield}
+        \caption{Page directory entry format}
+    \end{figure}
+
+    \begin{itemize}
+        \item \texttt{P} will indicate of the page table is present in memory.
+        \item \texttt{W} Will indicate if the page table is considered writable.
+        \item \texttt{U/S} Will indicate if access to the page table is restricted
+    to programs executing at privilege level 0 - 2.
+        \item \texttt{PWT} decides whether the page table uses a write-through or write-back
+    policy.
+        \item \texttt{PCD} decides whether info from the page table is cached or not.
+        \item \texttt{A} Is set by the CPU when the page table is accessed.
+        \item \texttt{PS} indicates if the page table is a 4KB page table or a 4MB page table.
+        \item \texttt{Avail} is a 3-bit field that can be used freely by the OS.
+        \item \texttt{Page table address} is the upper 20 bits of the selected
+    page table's physical memory address.
+    \end{itemize}
+    
+    \subsubsection{Page table format}
+    Each page table will also be an array of 1024 32-bit integers. With
+    each entry having the following format:
+
+    \begin{figure}[H]
+        \centering
+        \begin{bytefield}[bitformatting={\small},
+            bitwidth=auto,
+            endianness=little]{32}
+            \bitheader{0-31} \\
+            \bitbox{1}{\tiny P} & 
+            \bitbox{1}{\tiny W} & 
+            \bitbox{1}{\tiny U/S} & 
+            \bitbox{1}{\tiny \rotatebox{90}{PWT}} & 
+            \bitbox{1}{\tiny \rotatebox{90}{PCD}} & 
+            \bitbox{1}{\tiny A} & 
+            \bitbox{1}{D} & 
+            \bitbox{1}{0} & 
+            \bitbox{1}{0} & 
+            \bitbox{3}{\tiny Avail} & 
+            \bitbox{20}{Page base address} \\
+        \end{bytefield}
+        \caption{Page table entry format}
+    \end{figure}
+
+    The only difference from the page directory entry is the \texttt{D} bit and
+    the lack of the \texttt{PS} bit. The \texttt{D} bit is set by the CPU when
+    modifying a given page.
+
+    \subsubsection{Setting up paging for a process}
+    When setting up a new process, the OS needs to 
+
+    \subsubsection{Setting up paging for a thread}
+
+
+
     \begin{quote}
         The linear address of the base of the GDT is contained in the GDT register (GDTR); the linear address of the LDT is
         contained in the LDT register (LDTR).
