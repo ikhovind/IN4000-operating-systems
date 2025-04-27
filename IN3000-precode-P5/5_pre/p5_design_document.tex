@@ -66,6 +66,62 @@
     After having set up the basic page tables, the OS must enable paging.
     This is done by setting bit 31 of the CR0 register.
 
+    \subsubsection{Page data structures}
+    In order to support our page tables we need to set up two data
+    structures. The first is is a free list, which is a linked
+    list of free pages. Each page will be an instance of a struct
+    with the following format:
+
+    TODO - why entries in below? I am just guessing. The whole linked
+    list thing does not really make sense to me.
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+    typedef struct free_page {
+        uint32_t entries[1024]; // actual page table
+        struct free_page *next; // next free page;
+    } free_page_t;
+    \end{lstlisting}
+    \caption{C code for a free page element}
+    \end{figure}
+
+    
+
+
+
+    The second data structure is a physical page status table.
+    This is an array of length ~33, which will be used to keep
+    track of the allocated pages. When we have run out of free
+    pages, we will have to start evicting pages from this table
+    whenever we encounter a page fault. See \ref{pagefaulthandler}
+    for more details on how evictions function.
+    The format of the physical page status table is:
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+    typedef struct assigned_page {
+        uint32_t pid; // process page has been assigned to
+        uint32_t entries[1024]; // actual page table
+    } assigned_page_t; 
+    \end{lstlisting}
+    \caption{C code for a assigned page element}
+    \end{figure}
+
+    TODO - I am really wondering how we update the page direc
+    Problem I am trying to solve with including PID:
+    \begin{quote}
+        Let's say process 1 runs and fills memory with 33 different page tables 
+        (the maximum amount kept in memory for my dummy OS). Then process 1 yields,
+        process 2 starts executing, swaps to it's own page directory and loads a page table.
+        To do this it needs to evict one of the old page tables. This means that the page
+        directory of process 1 will be out of date. The page directory entry will point to
+        the old memory location, and not to the new address on disk. When should the process directory entry be updated?
+    \end{quote}
+
+    Chat gpt says it should update the process directory of process 1 when process
+    2 evicts the old page table. But I don't know how it will be able to find
+    the assocaited process directory. Maybe the above solution works? I will 
+    write more on this later.
+
     \subsubsection{Paging}
     In order to trigger paging, the number of pages we will keep
     in memory will be limited. We will have an array of length ~33
@@ -74,7 +130,6 @@
     See \ref{pagefaulthandler} For details on what happens when
     a page fault is encountered, and how pages are loaded and
     evicted from memory.
-
 
 
     \subsubsection{Page directory format}
