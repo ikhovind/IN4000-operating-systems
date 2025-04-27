@@ -66,6 +66,17 @@
     After having set up the basic page tables, the OS must enable paging.
     This is done by setting bit 31 of the CR0 register.
 
+    \subsubsection{Paging}
+    In order to trigger paging, the number of pages we will keep
+    in memory will be limited. We will have an array of length ~33
+    containing the pages currently loaded into memory. We will
+    tweak this value to make sure our OS actually encounters paging.
+    See \ref{pagefaulthandler} For details on what happens when
+    a page fault is encountered, and how pages are loaded and
+    evicted from memory.
+
+
+
     \subsubsection{Page directory format}
     The page directory will be an array of 1024 32-bit integers.
     Each 32-bit entry willl define a single lower level page table,
@@ -147,7 +158,25 @@
         The linear address of the base of the GDT is contained in the GDT register (GDTR); the linear address of the LDT is
         contained in the LDT register (LDTR).
     \end{quote}
-    \subsection{Page fault handler}
+    \subsection{Page fault handler} \label{pagefaulthandler}
+    When we
+    encounter a page fault and need to add a new page into this
+    array, we will evict a random page from the array, and insert
+    the new one. In order to evict the old page, we need to write
+    it to USB. TODO - what happens here if we are evicting a page
+    table associated with another process? Do we have to update
+    that process' page directory? In that case, how can we find
+    the associated page directory from the page table?
+    TODO - How are we writing to USB? How can we find free swap space?
+    Are we using the SCSI interface now as well? How can we know
+    which regions are swap space?
+    When loading the new page table into memory, the entry in the
+    associated page directory of the currently running process
+    will have it's present bit and page table base address updated.
+    \todo{maybe update something else?}
+    The page table base address will now point to the location
+    of the page table in memory, and not on disk as it did before
+    it was loaded.
     \subsection{Physical page frame allocation scheme}
     \subsection{Driver support function}
 
