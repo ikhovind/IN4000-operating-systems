@@ -76,7 +76,7 @@
     \section{Low level design}
     \subsection{Two-level page table}
     When setting up paging, the first thing the operating system needs
-    to do is to create a minimum of two page table. One has to be the
+    to do is to create a minimum of two page tables. One has to be the
     page directory, which will index into the lower page tables. The
     upper 20 bits of the physical address of the page directory are stored
     in CR3, from bit 31 to 11. Because the page directory must start
@@ -84,9 +84,14 @@
     After having set up the basic page tables, the OS must enable paging.
     This is done by setting bit 31 of the CR0 register.
 
-    \subsubsection{Page data structures}
+    \subsubsection{Physical Page Pool}
     In order to support our page tables we need to set up two data
-    structures. The first is is a free list, which is a linked
+    structures. A Free List with overview of the currently free pages
+    and a physical page status table with an overview status of the
+    currently allocated pages.
+
+    \textbf{Free List}\\
+    The free list will be a linked
     list of free pages. Each page will be an instance of a struct
     with the following format:
 
@@ -106,10 +111,8 @@
     \caption{C code for a free page element}
     \end{figure}
 
-    
 
-
-
+    \textbf{Physical page status table}\\
     The second data structure is a physical page status table.
     This is an array of length ~33, which will be used to keep
     track of the allocated pages. When we have run out of free
@@ -225,10 +228,20 @@
     the lack of the \texttt{PS} bit. The \texttt{D} bit is set by the CPU when
     modifying a given page.
 
+    \subsubsection{\texttt{init\_memory()}}
+    When starting the kernel, it needs to set up its own virtual memory.
+    This is done by calling the \texttt{init\_memory()} function. This
+    function will set up the page directory and a single initial page table,
+    which will be shared among the kernel threads.
+    The first page table that will be created will be the kernel page table.
+    This will map the entire kernel memory space to the first 4MB of physical
+    memory.
+
+
+
     \subsubsection{Setting up paging for a process}
     When setting up a new process, the OS needs to 
 
-    \subsubsection{Setting up paging for a thread}
 
 
 
