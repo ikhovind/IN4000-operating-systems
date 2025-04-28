@@ -90,40 +90,18 @@
     list of free pages. Each page will be an instance of a struct
     with the following format:
 
-    TODO - why entries in below? I am just guessing. The whole linked
-    list thing does not really make sense to me.
     \begin{figure}[H]
     \begin{lstlisting}[language=C]
     typedef struct free_page {
-        uint32_t entries[1024]; // actual page table
+        uint32_t *base_address; // base address of 4kB page
         struct free_page *next; // next free page;
     } free_page_t;
 
-    The index in the array page_status[PAGEABLE_PAGES] determines which page 
-    is being referred to. Pages start at the physical address 1MB (MEM_START)
-    therefore the affected memory range is calculated by 
-    1MB +  4kB*idx until 1MB + 4kB*(idx+1) -1
-
-    Pagesize (ideally) is a multiple of sector size (USB). 
-    virtual base address of page (setting last 12 bits of vaddr to zero)
-    start sector program
-
-    int sectors_per_page = PAGESIZE / SECTORSIZE;
-    uint32_t idx_page = vaddr >> 12;
-    int start_sector_page = swap_loc + idx_page * sectors_per_page;
-
-
-
-
-
-    Therefore the virtual memory addresses 0-4kb are 
-    \begin{figure}[H]
-    \begin{lstlisting}[language=C]
     typedef struct page_status {
-        bool_t isfree; // implicit through list of free pages 
-        bool_t ispinned;
-        // some way of storing the disk-origin of the content
-    } page_t;
+        bool_t pinned;
+        int swap_loc; // proc start sector on disk
+        uint32_t *pte; // ptr to pte of this page
+    } page_status_t;
     \end{lstlisting}
     \caption{C code for a free page element}
     \end{figure}
@@ -315,7 +293,8 @@
     Then pte=pte \& ~PE\_P invalidates the entry and flush\_tlb\_entry tells
     the TLB.
 
-    The function then returns page\_status\_table[counter]->phys\_addr.
+    The function then returns MEM\_START + counter * PAGE\_SIZE, the physical
+    address of the page.
     
 
     \subsubsection{swap\_out(int proc\_base\_sector, uint32\_t vaddr, uint32\_t *page)}
