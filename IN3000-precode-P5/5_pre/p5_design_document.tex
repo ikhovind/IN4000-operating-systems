@@ -118,7 +118,7 @@
     for more details on how evictions function.
     The format of the physical page status table is:
 
-    \begin{figure}[H] \label{assignedpagestruct}
+    \begin{figure}[H]
     \begin{lstlisting}[language=C]
     typedef struct assigned_page {
         uint32_t pid; // process page has been assigned to
@@ -126,6 +126,7 @@
     } assigned_page_t; 
     \end{lstlisting}
     \caption{C code for a assigned page element}
+    \label{assignedpagestruct}
     \end{figure}
 
     TODO - I am really wondering how we update the page direc
