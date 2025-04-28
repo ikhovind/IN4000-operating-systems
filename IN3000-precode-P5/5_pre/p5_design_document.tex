@@ -102,7 +102,7 @@
     for more details on how evictions function.
     The format of the physical page status table is:
 
-    \begin{figure}[H]
+    \begin{figure}[H] \label{assignedpagestruct}
     \begin{lstlisting}[language=C]
     typedef struct assigned_page {
         uint32_t pid; // process page has been assigned to
@@ -220,6 +220,27 @@
         contained in the LDT register (LDTR).
     \end{quote}
     \subsection{Page fault handler} \label{pagefaulthandler}
+    Whenever a process tries to access a page that where the
+    present bit it its page directory is not set, a page fault
+    will be triggered. TODO where will the data like the missing
+    page be entered?
+
+    \subsubsection{If there are free pages}
+    If we have not yet filled up our array of pages,
+    then we do not have to evict an old page. TODO
+    how do we create a new page? How do we get access to memory
+    \subsubsection{If there are no free paged}
+    If there are no free pages left, then we have to evict
+    one of the old pages stored in memory and write it to
+    disk. Which page will be evicted will be chosen at random.
+    The entries associated with the given page table will be
+    written to disk. After saving the entries, the associated
+    process' page direcotry will be updated.
+    Before writing to disk, we will update the present bit
+    in the page directory of the associate process to 0. See
+    \ref{assignedpagestruct}.
+    We will then allocate 
+
     When we
     encounter a page fault and need to add a new page into this
     array, we will evict a random page from the array, and insert
