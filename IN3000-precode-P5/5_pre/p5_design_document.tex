@@ -55,6 +55,12 @@
 
     \section{Introduction}
     \section{High level design}
+    Its is possible to store information about the drive that 
+    the page originated from in the invalid entry of page table but this
+    operating system assumes 
+    "there is only one SCSI device which is a USB flash drive".
+    Therefore this will not be implemented as it is clear where the page
+    originated from.
     \section{Low level design}
     \subsection{Two-level page table}
     When setting up paging, the first thing the operating system needs
@@ -232,6 +238,51 @@
     The page table base address will now point to the location
     of the page table in memory, and not on disk as it did before
     it was loaded.
+    A page fault occurs when a page table entry or an entry in the page table directory is invalid. 
+    It can also occur when there is an attempt to write to a read-only page, 
+    insufficient privilege or a falsely set reserved bit in the PTE.
+    The error code in current\_running->error\_code defines the error that lead to the page fault
+    while current\_running->fault\_addr holds the virtual address that lead to the error.
+    \begin{figure}[H]
+        \centering
+        \includegraphics[scale=0.5]{DesignResources/pagefaulterrcode.png}
+        \caption{Page fault error codes in PMSA}
+    \end{figure}
+
+    \textbf{P=0 (page table or page not present)}\\
+    The faulty address is found at current\_running->fault\_addr.
+    First, find the pagetable directory entry by using get\_directory\_index(vaddr) and check whether the 
+    present bit is set (pdir[idx] \& PE\_P). 
+    If it is not, the page with the page table needs to be loaded into memory using the helper function.
+
+    If the directory entry is valid, the page table has to be checked next.
+    get\_table\_index(vaddr) will return the index. The element there will be tested
+    for the present bit as well. 
+    If it is not, the actual page needs to be loaded into memory using the helper function.
+
+    \textbf{P=1 (other issues)}\\
+    Log the issue according to table 13-4 of Protected Mode Software Architecture
+    and kill the process using scheduler.exit().
+
+
+    \subsubsection{load\_page(vaddr)}
+    !!! somewhere around here, synchronization is probably necessary
+    args: void, return: uint32-t physical address of empty 4kb 
+
+    first checks, whether the free page list has a page left
+
+    if no free page left:
+        take random page in physical page status table that is not pinned
+        if page is dirty(see in PTE):
+            calculate position of corresponding code on disk
+            overwrite that with content of page
+        mark page as invalid in pte
+        (put identifier of disk in pte entry)
+        flush tlb entry of new page
+
+    return address of free page
+        
+
     \subsection{Physical page frame allocation scheme}
     \subsection{Driver support function}
 
