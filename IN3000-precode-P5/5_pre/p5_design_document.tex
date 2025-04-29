@@ -132,7 +132,7 @@
     evicted from memory.
 
 
-    \subsubsection{Page directory format}
+    \subsubsection{Page directory entry format}
     The page directory will be an array of 1024 32-bit integers.
     Each 32-bit entry willl define a single lower level page table,
     with the following format:
@@ -173,7 +173,7 @@
     page table's physical memory address.
     \end{itemize}
     
-    \subsubsection{Page table format}
+    \subsubsection{Page table entry format}
     Each page table will also be an array of 1024 32-bit integers. With
     each entry having the following format:
 
@@ -214,20 +214,32 @@
     entire kernel memory space.
 
     First, a free page is fetched from the free list. This page will be used
-    to store the initial page table. This page table will be initialized with
-    the first element pointing to the address 0x00000000 incrementing by 4KB
-    for each entry. (What is the present bit for these entries?). With 1024
-    entries, this initial
-    page table will be able to map the first 4MB of memory. (I am assuming we
-    have to iterate this way, since we are mapping the whole kernel memory?)
+    to store the page directory for the kernel threads.
 
-    After the first page table has been initialized, the next free physical page
-    is fetched, this page will be used to store the page directory. The page table 
+    In order to properly initialize the page directory, we first need to set
+    up the first page table. Therefore, the next free physical page
+    is fetched, this page will be used to store the page table for mapping 0-4MB. 
+    This page table will be initialized with
+    the first element pointing to the address 0x00000000 incrementing by 4KB
+    for each entry. With 1024
+    entries the final entry will map the 4KB region starting at 0x000FF000.
+    The present bit and the writeable bit for each of these entries will be set to 1.
+    In order to protect the kernel memory, the U/S bit of each entry except
+    for the display frame buffer area will be set to 0.
+
+    The display frame buffer area is located from 0x000A0000 through 0x000BFFFF.
+    The corresponding page table indexes can be found by using the \texttt{get\_table\_index()}
+    from the precode. The U/S bit of this region will be set to 1,
+    allowing user level processes to access the display frame buffer. Otherise, the
+    bits are equal to the rest of the page table.
+
+    The page table 
     address of the first entry in the page directory will be set to the base address
     of the physical page fetched in the previous step. The present bit of the first entry
-    will be set 
+    in the page directory will be set 
     to 1, the writable bit will be set to 1 and the user/supervisor bit will be set to 0.
-    (What about the rest of the entries?) 
+    For the rest of the entries, the present bit will be set to 0, but the writable and
+    user/supervisor bits will be set to 1.
 
     After both physical pages have been
     set up, the physical page status table will be updated. The \texttt{swap\_loc} field
@@ -236,8 +248,6 @@
     The \texttt{pte} field of the page table is set to the first entry in the
     page directory. The \texttt{pte} field of both pages is set to the entries
     in the page table.
-    
-    TODO - do we have to set up paging for the kernel stack and pin those pages?
 
     After this has been set up, the base address of the page directory is stored,
     as it will be used later when creating threads. After this, the function
@@ -251,6 +261,12 @@
     \paragraph{For threads}\mbox{}\\
     In the case of a thread, the function will set the the page directory
     to the page directory initialized as described in \ref{initmemory}.
+    Because the kernel stack of a thread has to be located between
+    \texttt{0x50000} and \texttt{0x90000}, they can be mapped entirely
+    by the page table mapping 0-4MB as describted in \ref{initmemory}.
+    This page table and the page directory are marked as pinned, so
+    they will never be evicted from memory.
+
 
     \paragraph{For processes}\mbox{}\\
     In the case of a process, the function will set up a new page directory.
