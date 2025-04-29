@@ -53,8 +53,20 @@
         \thispagestyle{empty}
     \end{titlepage}
 
-    \section{Introduction}
     \section{High level design}
+    \subsection{Setting up paging}
+    When setting up paging, the operating system needs to initialize a
+    page directories and page tables. All the kernel threads will
+    share a single page directory, while each process will have its own.
+    This will allow each process to believe it can access any region on
+    memory, without interfering with the memory of other processes.
+
+    When setting up paging, the operating system must take care to set
+    up identity mapping for kernel space, as well as the necessary
+    regions to access EHCHI device regiters. It must also take
+    care to set up the correct permissions for both the page directory
+    entries as well as the page table entries.
+
     \subsection{Page fault handler}
     The page fault handler is called when the running process tries to access a page that is not loaded
     into physical memory yet. It then needs to find that page on disk and allocate
@@ -82,7 +94,8 @@
     in CR3, from bit 31 to 11. Because the page directory must start
     on a 4KB address boundary, the lower 12 bits have to be zero.
     After having set up the basic page tables, the OS must enable paging.
-    This is done by setting bit 31 of the CR0 register.
+    This is done by setting bit 31 of the CR0 register. This is handled
+    in the precode.
 
     \subsubsection{Physical Page Pool}
     In order to support our page tables we need to set up two data
@@ -203,7 +216,7 @@
     modifying a given page.
 
     \subsection{Physical page frame allocation scheme}
-    TODO - describe some helper functions
+    % TODO - describe some helper functions
 
     \subsubsection{\texttt{init\_memory()}} \label{initmemory}
     When starting the kernel, it needs to set up its own virtual memory.
@@ -224,13 +237,13 @@
     for each entry. With 1024
     entries the final entry will map the 4KB region starting at 0x000FF000.
     The present bit and the writeable bit for each of these entries will be set to 1.
-    In order to protect the kernel memory, the U/S bit of each entry except
-    for the display frame buffer area will be set to 0.
+    In order to protect the kernel memory, the U/S bit of each entry, except
+    for the display frame buffer area, will be set to 0.
 
     The display frame buffer area is located from 0x000A0000 through 0x000BFFFF.
     The corresponding page table indexes can be found by using the \texttt{get\_table\_index()}
     from the precode. The U/S bit of this region will be set to 1,
-    allowing user level processes to access the display frame buffer. Otherise, the
+    allowing user level processes to access the display frame buffer. Otherwise, the
     bits are equal to the rest of the page table.
 
     The page table 
@@ -258,42 +271,44 @@
     thread or process. It needs to act slightly differently depending on
     whether it is creating a thread or a process.
 
-    \paragraph{For threads}\mbox{}\\
+    \paragraph{For threads}\mbox{}\\ \label{forthreads}
     In the case of a thread, the function will set the the page directory
     to the page directory initialized as described in \ref{initmemory}.
     Because the kernel stack of a thread has to be located between
     \texttt{0x50000} and \texttt{0x90000}, they can be mapped entirely
     by the page table mapping 0-4MB as describted in \ref{initmemory}.
-    This page table and the page directory are marked as pinned, so
-    they will never be evicted from memory.
-
+    The first 4MB of memory are identity mapped to the first 4MB of physical memory.
+    This means that we do not have to allocate physical pages for the
+    stack or process space for the threads.
 
     \paragraph{For processes}\mbox{}\\
-    In the case of a process, the function will set up a new page directory.
-    by getting a new physical page. The first page directory entry will
-    be set to point to the page table mapping kernel memory, as created
-    in \ref{initmemory}. This will allow interrupts and other routines
-    which need to interact with kernel memory to work properly(?). 
+    Because processes run in user space, we need to allocate pages
+    for the process space. We also need to allocate two pages for the
+    user stack. The kernel stack will however be located in identity-paged
+    kernel space as described in \ref{forthreads}, and therefore does not
+    need to be allocated any pages.
 
-    In order to set up the paging for the user stack, another physical
-    page is required. This page will map 4MB ending at \texttt{0xEFFFFFF0}.
-    TODO - This is probably very wrong. Do we actually need this? Is it not
-    enough to just set up the page directory, and then handle this when we
-    encounter a page fault? Or does this need to be handled since we have to
-    pin the pages for the user stack?
+    Each process needs a new page directory. This page directory will
+    be allocated by getting a new physical page. 
+    We will then copy over the page directory entries form the
+    page directory created for the kernel
+    threads as specified in \ref{initmemory}. This will ensure
+    that our mapping and permissions for both kernel space and the
+    EHCI device registers are set up correctly.
 
-    The rest of the pages in the process' page directory will be marked as
-    not present. This will ensure that we will encounter a page fault and
-    can assign a page if the process tries to access that part of memory.
+    In order to set up the paging for the user stack, we will have
+    to get two more physical pages. These will be added as two new
+    entries in the process' page directory. These will be be used
+    to map memory addresses from \texttt{0xEFFFDFF0} to \texttt{0xEFFFFFF0}
+    which is the span of the user stack. Both of these pages will be
+    marked as pinned in the physical page status table.
+
+    The rest of the page directory entries, apart from the identity mapped sections,
+    will be marked as not present in the page
+    directory. This will cause a page fault when the process tries
+    to access its own process space. This will be handled by the page
+    fault handler, causing the needed page to be loaded into memory.
     
-    TODO what does - Set user access bit for video buffer page mean?
-
-
-    \begin{quote}
-        The linear address of the base of the GDT is contained in the GDT register (GDTR); the linear address of the LDT is
-        contained in the LDT register (LDTR).
-    \end{quote}
-
     \subsection{Page fault handler} \label{pagefaulthandler}
     A page fault occurs when a page table entry or an entry in the page table directory is invalid. 
     It can also occur when there is an attempt to write to a read-only page, 
@@ -387,6 +402,26 @@
         
 
     \subsection{Driver support function}
+    In order to ensure that the USB driver can access EHCI device registers
+    for USB 2.0, we need to implement a function that will map the device
+    registers to the kernel's virtual address space.
+
+    \texttt{identity\_map(uint32\_t address, uint32\_t size)} is used by
+    the USB driver to identity map the
+    necessary regions of memory to the virtual memory in order to
+    use the EHCI device registers.
+    This function is called on initialization of the kernel.
+    It will load one or more new physical page(s), and use this to map \texttt{size}
+    bytes starting from \texttt{address} to the virtual address space.
+    This page will be inserted into the page directory created in \ref{initmemory}.
+    The index in the page directory will be calculated by using the
+    \texttt{get\_directory\_index} function from the precode.
+    The U/S bit of both the page directory entries and the page table entries will be set to 1.
+    The writeable bit will be set to 1 for the page directory entry and the page
+    table entries. The present bit will also be set to 1.
+
+    The function will return 0 on success or -5 (\texttt{ERR\_DEV\_MAP})
+    on failure.
 
 \end{document}
 
