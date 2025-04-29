@@ -63,7 +63,7 @@
 
     When setting up paging, the operating system must take care to set
     up identity mapping for kernel space, as well as the necessary
-    regions to access EHCHI device regiters. It must also take
+    regions to access EHCI device registers. It must also take
     care to set up the correct permissions for both the page directory
     entries as well as the page table entries.
 
@@ -127,7 +127,7 @@
     \begin{lstlisting}[language=C]
     typedef struct page_status {
         bool_t pinned;
-        int swap_loc; // proc start sector on disk
+        uint32_t swap_loc; // proc start sector on disk
         uint32_t *pte; // ptr to pte of this page
     } page_status_t;
     \end{lstlisting}
@@ -140,7 +140,7 @@
     in memory will be limited. We will have an array of length ~33
     containing the pages currently loaded into memory. We will
     tweak this value to make sure our OS actually encounters paging.
-    See \ref{pagefaulthandler} For details on what happens when
+    See the page fault handler section for details on what happens when
     a page fault is encountered, and how pages are loaded and
     evicted from memory.
 
@@ -273,10 +273,11 @@
 
     \paragraph{For threads}\mbox{}\\ \label{forthreads}
     In the case of a thread, the function will set the the page directory
-    to the page directory initialized as described in \ref{initmemory}.
+    to the page directory initialized as described in the memory
+    initialization.
     Because the kernel stack of a thread has to be located between
     \texttt{0x50000} and \texttt{0x90000}, they can be mapped entirely
-    by the page table mapping 0-4MB as describted in \ref{initmemory}.
+    by the first page table mapping 0-4MB.
     The first 4MB of memory are identity mapped to the first 4MB of physical memory.
     This means that we do not have to allocate physical pages for the
     stack or process space for the threads.
@@ -285,14 +286,14 @@
     Because processes run in user space, we need to allocate pages
     for the process space. We also need to allocate two pages for the
     user stack. The kernel stack will however be located in identity-paged
-    kernel space as described in \ref{forthreads}, and therefore does not
+    kernel space, and therefore does not
     need to be allocated any pages.
 
     Each process needs a new page directory. This page directory will
     be allocated by getting a new physical page. 
     We will then copy over the page directory entries form the
     page directory created for the kernel
-    threads as specified in \ref{initmemory}. This will ensure
+    threads. This will ensure
     that our mapping and permissions for both kernel space and the
     EHCI device registers are set up correctly.
 
