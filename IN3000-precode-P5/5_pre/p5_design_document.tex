@@ -102,11 +102,6 @@
         struct free_page *next; // next free page;
     } free_page_t;
 
-    typedef struct page_status {
-        bool_t pinned;
-        int swap_loc; // proc start sector on disk
-        uint32_t *pte; // ptr to pte of this page
-    } page_status_t;
     \end{lstlisting}
     \caption{C code for a free page element}
     \end{figure}
@@ -114,39 +109,18 @@
 
     \textbf{Physical page status table}\\
     The second data structure is a physical page status table.
-    This is an array of length ~33, which will be used to keep
-    track of the allocated pages. When we have run out of free
-    pages, we will have to start evicting pages from this table
-    whenever we encounter a page fault. See \ref{pagefaulthandler}
-    for more details on how evictions function.
-    The format of the physical page status table is:
 
     \begin{figure}[H]
     \begin{lstlisting}[language=C]
-    typedef struct assigned_page {
-        uint32_t pid; // process page has been assigned to
-        uint32_t entries[1024]; // actual page table
-    } assigned_page_t; 
+    typedef struct page_status {
+        bool_t pinned;
+        int swap_loc; // proc start sector on disk
+        uint32_t *pte; // ptr to pte of this page
+    } page_status_t;
     \end{lstlisting}
-    \caption{C code for a assigned page element}
+    \caption{C code for a element in the physical page status table}
     \label{assignedpagestruct}
     \end{figure}
-
-    TODO - I am really wondering how we update the page direc
-    Problem I am trying to solve with including PID:
-    \begin{quote}
-        Let's say process 1 runs and fills memory with 33 different page tables 
-        (the maximum amount kept in memory for my dummy OS). Then process 1 yields,
-        process 2 starts executing, swaps to it's own page directory and loads a page table.
-        To do this it needs to evict one of the old page tables. This means that the page
-        directory of process 1 will be out of date. The page directory entry will point to
-        the old memory location, and not to the new address on disk. When should the process directory entry be updated?
-    \end{quote}
-
-    Chat gpt says it should update the process directory of process 1 when process
-    2 evicts the old page table. But I don't know how it will be able to find
-    the assocaited process directory. Maybe the above solution works? I will 
-    write more on this later.
 
     \subsubsection{Paging}
     In order to trigger paging, the number of pages we will keep
@@ -228,21 +202,75 @@
     the lack of the \texttt{PS} bit. The \texttt{D} bit is set by the CPU when
     modifying a given page.
 
-    \subsubsection{\texttt{init\_memory()}}
+    \subsection{Physical page frame allocation scheme}
+    TODO - describe some helper functions
+
+    \subsubsection{\texttt{init\_memory()}} \label{initmemory}
     When starting the kernel, it needs to set up its own virtual memory.
     This is done by calling the \texttt{init\_memory()} function. This
-    function will set up the page directory and a single initial page table,
-    which will be shared among the kernel threads.
-    The first page table that will be created will be the kernel page table.
-    This will map the entire kernel memory space to the first 4MB of physical
-    memory.
+    function will set up the page directory and a single page table,
+    which will be shared among the kernel threads. This single page
+    table will be able to map 4MB of memory, which is enough for the
+    entire kernel memory space.
 
+    First, a free page is fetched from the free list. This page will be used
+    to store the initial page table. This page table will be initialized with
+    the first element pointing to the address 0x00000000 incrementing by 4KB
+    for each entry. (What is the present bit for these entries?). With 1024
+    entries, this initial
+    page table will be able to map the first 4MB of memory. (I am assuming we
+    have to iterate this way, since we are mapping the whole kernel memory?)
 
+    After the first page table has been initialized, the next free physical page
+    is fetched, this page will be used to store the page directory. The page table 
+    address of the first entry in the page directory will be set to the base address
+    of the physical page fetched in the previous step. The present bit of the first entry
+    will be set 
+    to 1, the writable bit will be set to 1 and the user/supervisor bit will be set to 0.
+    (What about the rest of the entries?) 
 
-    \subsubsection{Setting up paging for a process}
-    When setting up a new process, the OS needs to 
+    After both physical pages have been
+    set up, the physical page status table will be updated. The \texttt{swap\_loc} field
+    of both pages is set to \texttt{KERNEL\_LOCATION} as specified in the Makefile.
+    They are both marked as pinned, since they are used to store page tables.
+    The \texttt{pte} field of the page table is set to the first entry in the
+    page directory. The \texttt{pte} field of both pages is set to the entries
+    in the page table.
+    
+    TODO - do we have to set up paging for the kernel stack and pin those pages?
 
+    After this has been set up, the base address of the page directory is stored,
+    as it will be used later when creating threads. After this, the function
+    will return.
 
+    \subsubsection{\texttt{setup\_page\_table()}}
+    The \texttt{setup\_page\_table()} function is called when creating a new
+    thread or process. It needs to act slightly differently depending on
+    whether it is creating a thread or a process.
+
+    \paragraph{For threads}\mbox{}\\
+    In the case of a thread, the function will set the the page directory
+    to the page directory initialized as described in \ref{initmemory}.
+
+    \paragraph{For processes}\mbox{}\\
+    In the case of a process, the function will set up a new page directory.
+    by getting a new physical page. The first page directory entry will
+    be set to point to the page table mapping kernel memory, as created
+    in \ref{initmemory}. This will allow interrupts and other routines
+    which need to interact with kernel memory to work properly(?). 
+
+    In order to set up the paging for the user stack, another physical
+    page is required. This page will map 4MB ending at \texttt{0xEFFFFFF0}.
+    TODO - This is probably very wrong. Do we actually need this? Is it not
+    enough to just set up the page directory, and then handle this when we
+    encounter a page fault? Or does this need to be handled since we have to
+    pin the pages for the user stack?
+
+    The rest of the pages in the process' page directory will be marked as
+    not present. This will ensure that we will encounter a page fault and
+    can assign a page if the process tries to access that part of memory.
+    
+    TODO what does - Set user access bit for video buffer page mean?
 
 
     \begin{quote}
@@ -342,7 +370,6 @@
     pointer now points to an empty page. 
         
 
-    \subsection{Physical page frame allocation scheme}
     \subsection{Driver support function}
 
 \end{document}
