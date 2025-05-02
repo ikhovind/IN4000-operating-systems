@@ -41,6 +41,37 @@ enum {
     PAGE_TABLE_SIZE = (1024 * 4096 - 1) /* size of a page table in bytes */
 };
 
+typedef enum {
+    NOT_PRESENT = 0,
+    PRESENT = 1
+} present_bit_t;
+
+typedef enum {
+    NOT_WRITEABLE = 0,
+    WRITEABLE = 1
+} writeable_bit_t;
+
+typedef enum {
+    PROTECTED = 0,
+    NOT_PROTECTED = 1
+} user_super_bit_t;
+
+typedef struct free_page {
+    uint32_t *base_address; // baseaddress of 4kB page
+    struct free_page *next; // next free page ;
+} free_page_t ;
+
+typedef struct page_status {
+    bool_t pinned;
+    uint32_t swap_loc;
+    uint32_t *pte;
+} page_status_t;
+
+extern page_status_t physical_page_status[PAGEABLE_PAGES];
+
+extern free_page_t *free_page_head;
+
+extern uint32_t* kernel_page_dir;
 
 /* Prototypes */
 /* Initialize the memory system, called from kernel.c: _start() */
@@ -60,5 +91,9 @@ void setup_page_table(pcb_t * p);
  * Should handle demand paging
  */
 void page_fault_handler(void);
+
+uint32_t* fetch_empty_page_addr(void);
+
+uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, user_super_bit_t u_s, uint32_t page_base_addr);
 
 #endif /* !MEMORY_H */
