@@ -69,45 +69,44 @@ void init_memory(void)
     }
 
     // then set up the page dir and first page table for the kernel threads
-    uint32_t* page_dir_addr = fetch_empty_page_addr();
-    uint32_t* page_table_addr = fetch_empty_page_addr();
+    uint32_t* page_dir_addr = (uint32_t*) fetch_empty_page_addr();
+    uint32_t* page_table_base = (uint32_t*) fetch_empty_page_addr();
 
-    for (int i = 0; i < 1024; i++) {
-        uint32_t page_base_addr = (uint32_t) 0 + i * PAGE_SIZE;
+    for (int i = 0; i < PAGE_N_ENTRIES; i++) {
+        uint32_t virtual_address = i * PAGE_SIZE;
 
         // If we are within display frame buffer range, we set the u/s bit
         // in order to allow user processes to access the framebuffer.
-        if (page_base_addr >= 0x000A0000 && page_base_addr <= 0x000BFFFF) {
-            page_table_addr[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, page_base_addr);
+        if (virtual_address >= 0x000A0000 && virtual_address <= 0x000BFFFF) {
+            page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, virtual_address);
         }
         else {
-            page_table_addr[i] = get_page_table_entry(PRESENT, WRITEABLE, PROTECTED, page_base_addr);
+            page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, PROTECTED, virtual_address);
         }
     }
 
     // need to set as not protected, because some parts of the page directory must be reachable
     // by user processes
-    page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, *page_table_addr);
+    page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, *page_table_base);
 
-    for (int i = 1; i < 1024; i++) {
-        page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, *page_table_addr);
+    for (int i = 1; i < PAGE_N_ENTRIES; i++) {
+        page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, PROTECTED, 0);
     }
 
     // TODO - is it correct to use directory index here?
     uint32_t page_dir_phys_addr = get_directory_index(*page_dir_addr);
-    uint32_t page_table_phys_addr = get_directory_index(*page_table_addr);
+    uint32_t page_table_phys_addr = get_directory_index(*page_table_base);
 
     physical_page_status[page_dir_phys_addr] = (page_status_t){
         .pinned = TRUE,
-        .swap_loc = 0x8000, // TODO - is this correct, we can't access KERNEL_LOCATION, so maybe we are supposed to use
-        // some other constant?
-        .pte = 0// TODO what to set here?,
+        .swap_loc = 0, 
+        .pte = page_dir_addr // TODO is this correct
     };
 
     physical_page_status[page_table_phys_addr] = (page_status_t){
         .pinned = TRUE,
-        .swap_loc = 0x8000,
-        .pte = 0// TODO what to set here?,
+        .swap_loc = 0,
+        .pte = page_table_base // TODO is this correct
     };
 
     // save the page dir address, as it will be used later when setting up threads
@@ -146,16 +145,16 @@ void setup_page_table(pcb_t *p)
         p->page_directory = kernel_page_dir;
     }
     else {
-        uint32_t *page_dir_addr = fetch_empty_page_addr();
-        for (int i = 0; i < 1024; i++) {
+        uint32_t *page_dir_addr = (uint32_t*) fetch_empty_page_addr();
+        for (int i = 0; i < PAGE_N_ENTRIES; i++) {
             // copy over the kernel page directory
             page_dir_addr[i] = kernel_page_dir[i];
         }
 
         // high memory address
-        uint32_t *upper_stack = fetch_empty_page_addr();
+        uint32_t *upper_stack = (uint32_t*) fetch_empty_page_addr();
         // low memory address
-        uint32_t *lower_stack = fetch_empty_page_addr();
+        uint32_t *lower_stack = (uint32_t*) fetch_empty_page_addr();
 
         uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
 
@@ -165,7 +164,7 @@ void setup_page_table(pcb_t *p)
         physical_page_status[get_directory_index(*lower_stack)] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
-            .pte = 0// TODO what to set here?,
+            .pte = page_dir_addr
         };
 
         p->page_directory = page_dir_addr;
@@ -181,10 +180,27 @@ void page_fault_handler(void)
 {
 }
 
-uint32_t* fetch_empty_page_addr(void)
+uint32_t fetch_empty_page_addr(void)
 {
-    // TODO - implement
-    return 0;
+    if (free_page_head != 0) {
+        uint32_t* base_addr = free_page_head->base_address;
+        free_page_head = free_page_head->next;
+        return *base_addr;
+    }
+
+    uint32_t random_num = rand() % PAGEABLE_PAGES;
+    while (physical_page_status[random_num].pinned) {
+        random_num = rand() % PAGEABLE_PAGES;
+    }
+
+    bool_t is_dirty = *physical_page_status[random_num].pte & PE_D;
+    if (is_dirty) {
+        swap_out(physical_page_status[random_num].swap_loc, *physical_page_status[random_num].pte, (uint32_t*) MEM_START + random_num * PAGE_SIZE);
+    }
+
+    *physical_page_status[random_num].pte &= ~PE_P; 
+
+    return MEM_START + random_num * PAGE_SIZE;
 }
 
 
@@ -202,4 +218,18 @@ uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, 
     entry |= (page_base_addr & PE_BASE_ADDR_MASK);
 
     return entry;
+}
+
+void swap_out(int proc_base_sector, uint32_t vaddr, uint32_t *page) {
+    uint32_t starting_block = GET_STARTING_BLOCK(proc_base_sector, vaddr);
+
+    scsi_write(starting_block, SECTORS_PER_PAGE, (char*) page);
+
+    flush_tlb_entry(vaddr);
+}
+
+void swap_in(int proc_base_sector, uint32_t vaddr, uint32_t *page) {
+    uint32_t starting_block = GET_STARTING_BLOCK(proc_base_sector, vaddr);
+
+    scsi_read(starting_block, SECTORS_PER_PAGE, (char*) page);
 }

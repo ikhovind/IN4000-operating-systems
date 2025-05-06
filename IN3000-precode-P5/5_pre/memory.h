@@ -41,6 +41,9 @@ enum {
     PAGE_TABLE_SIZE = (1024 * 4096 - 1) /* size of a page table in bytes */
 };
 
+#define GET_STARTING_BLOCK(proc_base_sector, vaddr) \
+    (proc_base_sector + SECTORS_PER_PAGE * (vaddr >> PE_BASE_ADDR_BITS))
+
 typedef enum {
     NOT_PRESENT = 0,
     PRESENT = 1
@@ -92,8 +95,12 @@ void setup_page_table(pcb_t * p);
  */
 void page_fault_handler(void);
 
-uint32_t* fetch_empty_page_addr(void);
+uint32_t fetch_empty_page_addr(void);
 
 uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, user_super_bit_t u_s, uint32_t page_base_addr);
+
+void swap_out(int proc_base_sector, uint32_t vaddr, uint32_t *page);
+
+void swap_in(int proc_base_sector, uint32_t vaddr, uint32_t *page);
 
 #endif /* !MEMORY_H */
