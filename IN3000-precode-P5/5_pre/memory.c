@@ -173,6 +173,7 @@ void setup_page_table(pcb_t *p)
         page_dir_base[user_stack_dir_index] = *lower_stack;
         page_dir_base[user_stack_dir_index + 1] = *upper_stack;
 
+        // TODO - need to pin the upper stack and page directory also
         physical_page_status[get_directory_index(*lower_stack)] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
