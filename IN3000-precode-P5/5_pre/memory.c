@@ -87,7 +87,7 @@ void init_memory(void)
 
     // need to set as not protected, because some parts of the page directory must be reachable
     // by user processes
-    page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, *page_table_base);
+    page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t) page_table_base);
 
     for (int i = 1; i < PAGE_N_ENTRIES; i++) {
         page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, PROTECTED, 0);
