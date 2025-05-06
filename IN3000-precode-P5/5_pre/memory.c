@@ -204,7 +204,7 @@ void page_fault_handler(void)
             free_page_addr_ptr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
         }
 
-        int idx = (free_page_addr >> PAGE_TABLE_BITS) - MEM_START; //TODO: diese berechnung ist müll
+        int idx = ((free_page_addr & PE_BASE_ADDR_MASK) - MEM_START) / PAGE_SIZE;
         physical_page_status[idx].pinned = TRUE; // page tables need to be pinned
         physical_page_status[idx].swap_loc = 0; // pinned pages are not swapped out
         physical_page_status[idx].pte = &current_running->page_directory[get_directory_index(vaddr)];
@@ -224,7 +224,7 @@ void page_fault_handler(void)
         {
             swap_in(current_running->swap_loc, vaddr, free_page_addr);
 
-            int idx = (free_page_addr >> PAGE_TABLE_BITS) - MEM_START; //TODO: diese berechnung ist müll
+            int idx = ((free_page_addr & PE_BASE_ADDR_MASK) - MEM_START) / PAGE_SIZE;
             physical_page_status[idx].pinned = FALSE; 
             physical_page_status[idx].swap_loc = current_running->swap_loc;
             physical_page_status[idx].pte = &page_table_base[get_table_index(vaddr)];
