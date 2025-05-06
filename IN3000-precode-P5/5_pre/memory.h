@@ -95,11 +95,6 @@ void setup_page_table(pcb_t * p);
  */
 void page_fault_handler(void);
 
-void swap_in(int proc_base_sector, uint32_t vaddr, uint32_t *p);
-
-/* This function needs to take care of flushing the tlb when removing a page from memory */
-void swap_out(int proc_base_sector, uint32_t vaddr, uint32_t *p);
-
 uint32_t fetch_empty_page_addr(void);
 
 uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, user_super_bit_t u_s, uint32_t page_base_addr);
