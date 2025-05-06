@@ -26,6 +26,8 @@
 
 page_status_t physical_page_status[PAGEABLE_PAGES];
 
+free_page_t free_page_table[PAGEABLE_PAGES];
+
 free_page_t *free_page_head;
 
 uint32_t *kernel_page_dir;
@@ -56,16 +58,18 @@ static inline uint32_t get_table_index(uint32_t vaddr)
 void init_memory(void)
 {
     // first initialize the free page list
-    free_page_t *curr = free_page_head;
-
     for (uint32_t i = 0; i < PAGEABLE_PAGES; i++) {
-        free_page_t *prev = curr;
-        *curr = (free_page_t) {
+        free_page_table[i] = (free_page_t) {
             .base_address = (uint32_t *) (MEM_START + i * PAGE_SIZE),
             .next = NULL, 
         };
+    }
+
+    free_page_head = &free_page_table[0];
+    for (uint32_t i = 0; i < PAGEABLE_PAGES - 1; i++) {
+        free_page_t *curr = free_page_head;
+        curr->next = &free_page_table[i + 1];
         curr = curr->next;
-        prev->next = curr;
     }
 
     // then set up the page dir and first page table for the kernel threads
@@ -88,6 +92,7 @@ void init_memory(void)
     // need to set as not protected, because some parts of the page directory must be reachable
     // by user processes
     page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t) page_table_base);
+    rsprintf("page_dir_addr[0] is %x\n", page_dir_addr[0]);
 
     for (int i = 1; i < PAGE_N_ENTRIES; i++) {
         page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, PROTECTED, 0);
@@ -145,29 +150,36 @@ void setup_page_table(pcb_t *p)
         p->page_directory = kernel_page_dir;
     }
     else {
-        uint32_t *page_dir_addr = (uint32_t*) fetch_empty_page_addr();
+        rsprintf("Setting up page table for process %d\n", p->pid);
+        uint32_t *page_dir_base = (uint32_t*) fetch_empty_page_addr();
+        rsprintf("Fetched empty page addr: %x\n", page_dir_base);
         for (int i = 0; i < PAGE_N_ENTRIES; i++) {
             // copy over the kernel page directory
-            page_dir_addr[i] = kernel_page_dir[i];
+            page_dir_base[i] = kernel_page_dir[i];
         }
+        rsprintf("Done copying over\n");
 
         // high memory address
         uint32_t *upper_stack = (uint32_t*) fetch_empty_page_addr();
+        rsprintf("Fetched empty page for upper stack\n");
         // low memory address
         uint32_t *lower_stack = (uint32_t*) fetch_empty_page_addr();
+        rsprintf("Fetched empty page 1 addr: %x\n", upper_stack);
+        rsprintf("Fetched empty page 2 addr: %x\n", lower_stack);
 
         uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
 
-        page_dir_addr[user_stack_dir_index] = *lower_stack;
-        page_dir_addr[user_stack_dir_index + 1] = *upper_stack;
+        rsprintf("About to index into page dir: %d\n", user_stack_dir_index);
+        page_dir_base[user_stack_dir_index] = *lower_stack;
+        page_dir_base[user_stack_dir_index + 1] = *upper_stack;
 
         physical_page_status[get_directory_index(*lower_stack)] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
-            .pte = page_dir_addr
+            .pte = page_dir_base
         };
 
-        p->page_directory = page_dir_addr;
+        p->page_directory = page_dir_base;
     }
 }
 /*
@@ -247,10 +259,12 @@ void page_fault_handler(void)
 uint32_t fetch_empty_page_addr(void)
 {
     if (free_page_head != 0) {
+        rsprintf("There was a free page when fetching\n");
         uint32_t* base_addr = free_page_head->base_address;
         free_page_head = free_page_head->next;
-        return *base_addr;
+        return (uint32_t) base_addr;
     }
+    rsprintf("No free page when fetching\n");
 
     uint32_t random_num = rand() % PAGEABLE_PAGES;
     while (physical_page_status[random_num].pinned) {

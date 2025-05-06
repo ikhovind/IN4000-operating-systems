@@ -72,6 +72,8 @@ typedef struct page_status {
 
 extern page_status_t physical_page_status[PAGEABLE_PAGES];
 
+extern free_page_t free_page_table[PAGEABLE_PAGES];
+
 extern free_page_t *free_page_head;
 
 extern uint32_t* kernel_page_dir;
