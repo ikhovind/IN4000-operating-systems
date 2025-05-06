@@ -16,7 +16,8 @@ CCOPTS = -std=gnu99 -Wall -g -c -m32 -fno-builtin -fno-stack-protector \
 		 -fno-defer-pop -march=i386 -O2 \
 		 -DPROCESS_START=$(PROCESS_LOCATION) \
 		 -DUSB_ALLOC_START=$(USB_ALLOC_START) \
-		 -DUSB_ALLOC_STOP=$(USB_ALLOC_STOP)
+		 -DUSB_ALLOC_STOP=$(USB_ALLOC_STOP) \
+		 -fcommon
 
 # Linker flags
 LDOPTS = -nostdlib -melf_i386 -N
