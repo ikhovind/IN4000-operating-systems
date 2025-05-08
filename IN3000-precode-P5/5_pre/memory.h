@@ -44,6 +44,9 @@ enum {
 #define GET_STARTING_BLOCK(proc_base_sector, vaddr) \
     (proc_base_sector + SECTORS_PER_PAGE * (vaddr >> PE_BASE_ADDR_BITS))
 
+#define STATUS_TABLE_INDEX(page_addr) \
+    ((((uint32_t) page_addr & PE_BASE_ADDR_MASK) - MEM_START) / PAGE_SIZE)
+
 typedef enum {
     NOT_PRESENT = 0,
     PRESENT = 1
