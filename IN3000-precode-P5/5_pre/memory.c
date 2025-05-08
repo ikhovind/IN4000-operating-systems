@@ -193,9 +193,11 @@ void page_fault_handler(void)
 {
     if (current_running->error_code & PE_P) { // P=1, other error
 
-        rsprintf("Page fault: P=1, W/R=%d, U/S=%d. Exiting program.\n", 
+        rsprintf("Page fault: P=1, W/R=%d, U/S=%d. Exiting %s %d.\n", 
                  (current_running->error_code & PE_RW) ? 1 : 0,
-                 (current_running->error_code & PE_US) ? 1 : 0);
+                 (current_running->error_code & PE_US) ? 1 : 0,
+                 (current_running->is_thread) ? "thread" : "process",
+                 current_running->pid);
         rsprintf("Faulting address: %x\n", current_running->fault_addr);
         exit();
     }
