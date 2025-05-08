@@ -63,14 +63,12 @@ void init_memory(void)
             .base_address = (uint32_t *) (MEM_START + i * PAGE_SIZE),
             .next = NULL, 
         };
+        if (i < PAGEABLE_PAGES - 1) {
+            free_page_table[i].next = &free_page_table[i + 1];
+        }
     }
 
     free_page_head = &free_page_table[0];
-    for (uint32_t i = 0; i < PAGEABLE_PAGES - 1; i++) {
-        free_page_t *curr = free_page_head;
-        curr->next = &free_page_table[i + 1];
-        curr = curr->next;
-    }
 
     // then set up the page dir and first page table for the kernel threads
     uint32_t* page_dir_addr = (uint32_t*) fetch_empty_page_addr();
@@ -95,12 +93,12 @@ void init_memory(void)
     rsprintf("page_dir_addr[0] is %x\n", page_dir_addr[0]);
 
     for (int i = 1; i < PAGE_N_ENTRIES; i++) {
-        page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, PROTECTED, 0);
+        page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
     }
 
     // TODO - is it correct to use directory index here?
-    uint32_t page_dir_phys_addr = get_directory_index(*page_dir_addr);
-    uint32_t page_table_phys_addr = get_directory_index(*page_table_base);
+    uint32_t page_dir_phys_addr = STATUS_TABLE_INDEX(page_dir_addr);
+    uint32_t page_table_phys_addr = STATUS_TABLE_INDEX(page_table_base);
 
     physical_page_status[page_dir_phys_addr] = (page_status_t){
         .pinned = TRUE,
@@ -170,11 +168,25 @@ void setup_page_table(pcb_t *p)
         uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
 
         rsprintf("About to index into page dir: %d\n", user_stack_dir_index);
-        page_dir_base[user_stack_dir_index] = *lower_stack;
-        page_dir_base[user_stack_dir_index + 1] = *upper_stack;
+        page_dir_base[user_stack_dir_index] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, *lower_stack);
+        page_dir_base[user_stack_dir_index + 1] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, *upper_stack);
 
-        // TODO - need to pin the upper stack and page directory also
-        physical_page_status[get_directory_index(*lower_stack)] = (page_status_t){
+        uint32_t lower_stack_status_index = STATUS_TABLE_INDEX(lower_stack);
+        uint32_t upper_stack_status_index = STATUS_TABLE_INDEX(upper_stack);
+        uint32_t page_dir_status_index = STATUS_TABLE_INDEX(page_dir_base);
+        physical_page_status[lower_stack_status_index] = (page_status_t){
+            .pinned = TRUE,
+            .swap_loc = p->swap_loc,
+            .pte = lower_stack
+        };
+
+        physical_page_status[upper_stack_status_index] = (page_status_t){
+            .pinned = TRUE,
+            .swap_loc = p->swap_loc,
+            .pte = upper_stack
+        };
+
+        physical_page_status[page_dir_status_index] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
             .pte = page_dir_base
