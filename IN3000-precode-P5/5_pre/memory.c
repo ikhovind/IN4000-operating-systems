@@ -168,8 +168,8 @@ void setup_page_table(pcb_t *p)
         uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
 
         rsprintf("About to index into page dir: %d\n", user_stack_dir_index);
-        page_dir_base[user_stack_dir_index] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, *lower_stack);
-        page_dir_base[user_stack_dir_index + 1] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, *upper_stack);
+        page_dir_base[user_stack_dir_index] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)lower_stack);
+        page_dir_base[user_stack_dir_index + 1] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)upper_stack);
 
         uint32_t lower_stack_status_index = STATUS_TABLE_INDEX(lower_stack);
         uint32_t upper_stack_status_index = STATUS_TABLE_INDEX(upper_stack);
