@@ -79,7 +79,9 @@ void init_memory(void)
 
         // If we are within display frame buffer range, we set the u/s bit
         // in order to allow user processes to access the framebuffer.
-        if (virtual_address >= 0x000A0000 && virtual_address <= 0x000BFFFF) {
+        // 0xb8000 - 0xb8fff is the range for the framebuffer
+        if (virtual_address == SCREEN_ADDR) {
+            rsprintf("Setting up framebuffer mapping\n");
             page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, virtual_address);
         }
         else {
@@ -92,9 +94,9 @@ void init_memory(void)
     page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t) page_table_base);
     rsprintf("page_dir_addr[0] is %x\n", page_dir_addr[0]);
 
-    for (int i = 1; i < PAGE_N_ENTRIES; i++) {
-        page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
-    }
+    // for (int i = 1; i < PAGE_N_ENTRIES; i++) {
+    //     page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+    // }
 
     // TODO - is it correct to use directory index here?
     uint32_t page_dir_phys_addr = STATUS_TABLE_INDEX(page_dir_addr);
@@ -155,6 +157,14 @@ void setup_page_table(pcb_t *p)
             // copy over the kernel page directory
             page_dir_base[i] = kernel_page_dir[i];
         }
+
+        for (int i = 1; i < PAGE_N_ENTRIES; i ++) {
+            // rsprintf("Mapping memory at address %x\n", i);
+            // rsprintf("Page dir index: %d\n", page_dir_index);
+            rsprintf("Directory entry of mem_start is: %d\n", get_directory_index(MEM_START));
+            page_dir_base[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, MEM_START);
+        }
+
         rsprintf("Done copying over\n");
 
         // high memory address
@@ -168,6 +178,8 @@ void setup_page_table(pcb_t *p)
         uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
 
         rsprintf("About to index into page dir: %d\n", user_stack_dir_index);
+        rsprintf("User stack: %x\n", p->user_stack);
+
         page_dir_base[user_stack_dir_index] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)lower_stack);
         page_dir_base[user_stack_dir_index + 1] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)upper_stack);
 
@@ -177,19 +189,19 @@ void setup_page_table(pcb_t *p)
         physical_page_status[lower_stack_status_index] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
-            .pte = lower_stack
+            .pte = &page_dir_base[user_stack_dir_index]
         };
 
         physical_page_status[upper_stack_status_index] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
-            .pte = upper_stack
+            .pte = &page_dir_base[user_stack_dir_index + 1]
         };
 
         physical_page_status[page_dir_status_index] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
-            .pte = page_dir_base
+            .pte = 0 // A page dir cannot have a page table entry right? 
         };
 
         p->page_directory = page_dir_base;
@@ -211,6 +223,10 @@ void page_fault_handler(void)
                  (current_running->is_thread) ? "thread" : "process",
                  current_running->pid);
         rsprintf("Faulting address: %x\n", current_running->fault_addr);
+        uint32_t cr0_wp = 0;
+
+        __asm__ volatile ("movl %%cr0, %0" : "=r" (cr0_wp));
+        rsprintf("CR0 WP: %x\n", cr0_wp);
         exit();
     }
 
