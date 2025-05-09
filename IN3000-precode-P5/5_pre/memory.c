@@ -85,7 +85,8 @@ void init_memory(void)
             page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, virtual_address);
         }
         else {
-            page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, PROTECTED, virtual_address);
+            // TODO - why does it fail if this is PROTECTED? Application should not try to access this address
+            page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, virtual_address);
         }
     }
 
@@ -94,9 +95,9 @@ void init_memory(void)
     page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t) page_table_base);
     rsprintf("page_dir_addr[0] is %x\n", page_dir_addr[0]);
 
-    // for (int i = 1; i < PAGE_N_ENTRIES; i++) {
-    //     page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
-    // }
+    for (int i = 1; i < PAGE_N_ENTRIES; i++) {
+        page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+    }
 
     // TODO - is it correct to use directory index here?
     uint32_t page_dir_phys_addr = STATUS_TABLE_INDEX(page_dir_addr);
@@ -159,27 +160,24 @@ void setup_page_table(pcb_t *p)
         }
 
         for (int i = 1; i < PAGE_N_ENTRIES; i ++) {
-            // rsprintf("Mapping memory at address %x\n", i);
-            // rsprintf("Page dir index: %d\n", page_dir_index);
-            rsprintf("Directory entry of mem_start is: %d\n", get_directory_index(MEM_START));
-            page_dir_base[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, MEM_START);
+            page_dir_base[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
         }
 
         rsprintf("Done copying over\n");
 
         // high memory address
         uint32_t *upper_stack = (uint32_t*) fetch_empty_page_addr();
-        rsprintf("Fetched empty page for upper stack\n");
-        // low memory address
         uint32_t *lower_stack = (uint32_t*) fetch_empty_page_addr();
-        rsprintf("Fetched empty page 1 addr: %x\n", upper_stack);
-        rsprintf("Fetched empty page 2 addr: %x\n", lower_stack);
+
+        // Mark the stack pages as not present
+        for (int i = 0; i < PAGE_N_ENTRIES; i++) {
+            upper_stack[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+            lower_stack[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+        }
 
         uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
 
-        rsprintf("About to index into page dir: %d\n", user_stack_dir_index);
-        rsprintf("User stack: %x\n", p->user_stack);
-
+        // Finally add stack pages to the page directory
         page_dir_base[user_stack_dir_index] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)lower_stack);
         page_dir_base[user_stack_dir_index + 1] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)upper_stack);
 
@@ -298,13 +296,17 @@ uint32_t fetch_empty_page_addr(void)
     rsprintf("No free page when fetching\n");
 
     uint32_t random_num = rand() % PAGEABLE_PAGES;
+
     while (physical_page_status[random_num].pinned) {
         random_num = rand() % PAGEABLE_PAGES;
     }
 
+    rsprintf("Page number %d is not pinned\n", random_num);
+
     bool_t is_dirty = *physical_page_status[random_num].pte & PE_D;
     if (is_dirty) {
-        swap_out(physical_page_status[random_num].swap_loc, *physical_page_status[random_num].pte, (uint32_t*) MEM_START + random_num * PAGE_SIZE);
+        // TODO - think something is wrong here, is the virtual address correct?
+        swap_out(physical_page_status[random_num].swap_loc, *physical_page_status[random_num].pte, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
     }
 
     *physical_page_status[random_num].pte &= ~PE_P; 
