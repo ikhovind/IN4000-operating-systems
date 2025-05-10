@@ -71,6 +71,7 @@ typedef struct page_status {
     bool_t pinned;
     uint32_t swap_loc;
     uint32_t *pte;
+    uint32_t *vaddr;
 } page_status_t;
 
 extern page_status_t physical_page_status[PAGEABLE_PAGES];

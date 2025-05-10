@@ -106,13 +106,15 @@ void init_memory(void)
     physical_page_status[page_dir_phys_addr] = (page_status_t){
         .pinned = TRUE,
         .swap_loc = 0, 
-        .pte = page_dir_addr // TODO is this correct
+        .pte = page_dir_addr,
+        .vaddr = (uint32_t*) 0,
     };
 
     physical_page_status[page_table_phys_addr] = (page_status_t){
         .pinned = TRUE,
         .swap_loc = 0,
-        .pte = page_table_base // TODO is this correct
+        .pte = page_table_base, // TODO is this correct
+        .vaddr = (uint32_t*) 0,
     };
 
     // save the page dir address, as it will be used later when setting up threads
@@ -187,19 +189,22 @@ void setup_page_table(pcb_t *p)
         physical_page_status[lower_stack_status_index] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
-            .pte = &page_dir_base[user_stack_dir_index]
+            .pte = &page_dir_base[user_stack_dir_index],
+            .vaddr = (uint32_t*) 0,
         };
 
         physical_page_status[upper_stack_status_index] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
-            .pte = &page_dir_base[user_stack_dir_index + 1]
+            .pte = &page_dir_base[user_stack_dir_index + 1],
+            .vaddr = (uint32_t*) 0,
         };
 
         physical_page_status[page_dir_status_index] = (page_status_t){
             .pinned = TRUE,
             .swap_loc = p->swap_loc,
-            .pte = 0 // A page dir cannot have a page table entry right? 
+            .pte = 0, // A page dir cannot have a page table entry right? 
+            .vaddr = (uint32_t*) 0,
         };
 
         p->page_directory = page_dir_base;
@@ -213,6 +218,7 @@ void setup_page_table(pcb_t *p)
  */
 void page_fault_handler(void)
 {
+    enter_critical();
     if (current_running->error_code & PE_P) { // P=1, other error
 
         rsprintf("Page fault: P=1, W/R=%d, U/S=%d. Exiting %s %d.\n", 
@@ -225,16 +231,20 @@ void page_fault_handler(void)
 
         __asm__ volatile ("movl %%cr0, %0" : "=r" (cr0_wp));
         rsprintf("CR0 WP: %x\n", cr0_wp);
+        leave_critical();
         exit();
     }
 
     uint32_t vaddr = current_running->fault_addr;
     uint32_t page_dir_entry = current_running->page_directory[get_directory_index(vaddr)];
     // fetch_empty_page_addr calls swap_out which flushes the TLB
+    rsprintf("in pfh trying to fetch empty page\n");
     uint32_t free_page_addr = fetch_empty_page_addr();
+    rsprintf("Fetched page with address: %x\n", free_page_addr);
 
     if (!(PE_P & page_dir_entry))
     {
+        rsprintf("IN page dir entry part\n");
         /* !! cannot simply use swap in when loading a new page table!! 
          * This is not part of any program on USB, therfore a new table
          * needs to be created and properly loaded at the empty spot
@@ -249,32 +259,41 @@ void page_fault_handler(void)
         physical_page_status[idx].pinned = TRUE; // page tables need to be pinned
         physical_page_status[idx].swap_loc = 0; // pinned pages are not swapped out
         physical_page_status[idx].pte = &current_running->page_directory[get_directory_index(vaddr)];
+        physical_page_status[idx].vaddr = 0;
 
         // set present bit and address to page table in page directory
         page_dir_entry |= PE_P;
         page_dir_entry &= ~PE_BASE_ADDR_MASK; //clear the address bits
         page_dir_entry |= (free_page_addr & PE_BASE_ADDR_MASK);
         current_running->page_directory[get_directory_index(vaddr)] = page_dir_entry;
+
+        leave_critical();
         return;
     }
     else // page dir entry is present
     {
+        rsprintf("page dir entry was present\n");
         uint32_t* page_table_base = page_dir_entry & PE_BASE_ADDR_MASK;
         uint32_t page_table_entry = page_table_base[get_table_index(vaddr)];
         if(!(PE_P & page_table_entry)) 
         {
+            rsprintf("Page table entry was not present\n");
             swap_in(current_running->swap_loc, vaddr, free_page_addr);
 
             int idx = STATUS_TABLE_INDEX(free_page_addr);
             physical_page_status[idx].pinned = FALSE; 
             physical_page_status[idx].swap_loc = current_running->swap_loc;
             physical_page_status[idx].pte = &page_table_base[get_table_index(vaddr)];
+            physical_page_status[idx].vaddr = (uint32_t*) vaddr;
 
             // set present bit and address to page in page table   
             page_table_entry |= PE_P;
             page_table_entry &= ~PE_BASE_ADDR_MASK; //clear the address bits
             page_table_entry |= (free_page_addr & PE_BASE_ADDR_MASK);
             page_table_base[get_table_index(vaddr)] = page_table_entry;
+            rsprintf("leaving critical\n");
+
+            leave_critical();
             return;   
         }
         else // page should be missing but is marked as valid
@@ -304,13 +323,22 @@ uint32_t fetch_empty_page_addr(void)
     rsprintf("Page number %d is not pinned\n", random_num);
 
     bool_t is_dirty = *physical_page_status[random_num].pte & PE_D;
+    rsprintf("checking if it is dirty\n");
     if (is_dirty) {
+        rsprintf("Was dirty\n");
         // TODO - think something is wrong here, is the virtual address correct?
-        swap_out(physical_page_status[random_num].swap_loc, *physical_page_status[random_num].pte, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
+
+        // *pte gives us the address of the page table entry
+        // This means base address of the page table and the offset
+        //
+        // What represents the virtual address?
+        rsprintf("Virtual address is %x\n", (uint32_t) physical_page_status[random_num].vaddr);
+        swap_out(physical_page_status[random_num].swap_loc, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
     }
 
     *physical_page_status[random_num].pte &= ~PE_P; 
 
+    rsprintf("Set status correctly\n");
     return MEM_START + random_num * PAGE_SIZE;
 }
 
