@@ -42,7 +42,8 @@ enum {
 };
 
 #define GET_STARTING_BLOCK(proc_base_sector, vaddr) \
-    (proc_base_sector + SECTORS_PER_PAGE * (vaddr >> PE_BASE_ADDR_BITS))
+    proc_base_sector + (vaddr - 0x1000000) / PAGE_SIZE
+    // TODO: access PROCESS_LOCATION somehow
 
 #define STATUS_TABLE_INDEX(page_addr) \
     ((((uint32_t) page_addr & PE_BASE_ADDR_MASK) - MEM_START) / PAGE_SIZE)
