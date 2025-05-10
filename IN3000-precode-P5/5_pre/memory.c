@@ -260,6 +260,7 @@ void setup_page_table(pcb_t *p)
  */
 void page_fault_handler(void)
 {
+    current_running->page_fault_count++;
     enter_critical();
     if (current_running->error_code & PE_P) { // P=1, other error
 
