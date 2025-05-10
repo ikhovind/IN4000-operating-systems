@@ -99,18 +99,14 @@ void init_memory(void)
         page_dir_addr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
     }
 
-    // TODO - is it correct to use directory index here?
-    uint32_t page_dir_phys_addr = STATUS_TABLE_INDEX(page_dir_addr);
-    uint32_t page_table_phys_addr = STATUS_TABLE_INDEX(page_table_base);
-
-    physical_page_status[page_dir_phys_addr] = (page_status_t){
+    physical_page_status[STATUS_TABLE_INDEX(page_dir_addr)] = (page_status_t){
         .pinned = TRUE,
         .swap_loc = 0, 
         .pte = page_dir_addr,
         .vaddr = (uint32_t*) 0,
     };
 
-    physical_page_status[page_table_phys_addr] = (page_status_t){
+    physical_page_status[STATUS_TABLE_INDEX(page_table_base)] = (page_status_t){
         .pinned = TRUE,
         .swap_loc = 0,
         .pte = page_table_base, // TODO is this correct
@@ -155,58 +151,104 @@ void setup_page_table(pcb_t *p)
     else {
         rsprintf("Setting up page table for process %d\n", p->pid);
         uint32_t *page_dir_base = (uint32_t*) fetch_empty_page_addr();
+
+        physical_page_status[STATUS_TABLE_INDEX(page_dir_base)] = (page_status_t){
+            .pinned = TRUE,
+            .swap_loc = p->swap_loc,
+            .pte = 0,
+            .vaddr = (uint32_t*) 0,
+        };
+
         rsprintf("Fetched empty page addr: %x\n", page_dir_base);
         for (int i = 0; i < PAGE_N_ENTRIES; i++) {
             // copy over the kernel page directory
             page_dir_base[i] = kernel_page_dir[i];
         }
 
-        for (int i = 1; i < PAGE_N_ENTRIES; i ++) {
+        // TODO change this when implementing kernel identity map
+        for (int i = 1; i < PAGE_N_ENTRIES; i++) {
             page_dir_base[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
         }
 
         rsprintf("Done copying over\n");
 
-        // high memory address
-        uint32_t *upper_stack = (uint32_t*) fetch_empty_page_addr();
-        uint32_t *lower_stack = (uint32_t*) fetch_empty_page_addr();
+        uint32_t* stack_table = (uint32_t*) fetch_empty_page_addr();
+        uint32_t upper_stack_content = fetch_empty_page_addr();
+        uint32_t lower_stack_content = fetch_empty_page_addr();
 
-        // Mark the stack pages as not present
+        uint32_t stack_dir_entry = get_directory_index(PROCESS_STACK);
+        uint32_t stack_table_entry_high = get_table_index(PROCESS_STACK);
+        uint32_t stack_table_entry_low = stack_table_entry_high -1;
+
+        page_dir_base[stack_dir_entry] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t) stack_table); 
+
         for (int i = 0; i < PAGE_N_ENTRIES; i++) {
-            upper_stack[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
-            lower_stack[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+            if (i == stack_table_entry_low) {
+                stack_table[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, lower_stack_content);
+            }
+            else if (i == stack_table_entry_high) {
+                stack_table[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, upper_stack_content);
+            }
+            else {
+                stack_table[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+            }
         }
 
-        uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
+        physical_page_status[STATUS_TABLE_INDEX(stack_table)] = (page_status_t){
+            .pinned = TRUE,
+            .swap_loc = p->swap_loc,
+            .pte = &page_dir_base[stack_dir_entry],
+            .vaddr = (uint32_t*) 0,
+        };
+        physical_page_status[STATUS_TABLE_INDEX(upper_stack_content)] = (page_status_t){
+            .pinned = TRUE,
+            .swap_loc = p->swap_loc,
+            .pte = &stack_table[stack_table_entry_high],
+            .vaddr = (uint32_t*) 0,
+        };
+        physical_page_status[STATUS_TABLE_INDEX(lower_stack_content)] = (page_status_t){
+            .pinned = TRUE,
+            .swap_loc = p->swap_loc,
+            .pte = &page_dir_base[stack_table_entry_low],
+            .vaddr = (uint32_t*) 0,
+        };
+
+        // Mark the stack pages as not present
+        // for (int i = 0; i < PAGE_N_ENTRIES; i++) {
+        //     upper_stack[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+        //     lower_stack[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+        // }
+
+        // uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
 
         // Finally add stack pages to the page directory
-        page_dir_base[user_stack_dir_index] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)lower_stack);
-        page_dir_base[user_stack_dir_index + 1] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)upper_stack);
-
-        uint32_t lower_stack_status_index = STATUS_TABLE_INDEX(lower_stack);
-        uint32_t upper_stack_status_index = STATUS_TABLE_INDEX(upper_stack);
-        uint32_t page_dir_status_index = STATUS_TABLE_INDEX(page_dir_base);
-        physical_page_status[lower_stack_status_index] = (page_status_t){
-            .pinned = TRUE,
-            .swap_loc = p->swap_loc,
-            .pte = &page_dir_base[user_stack_dir_index],
-            .vaddr = (uint32_t*) 0,
-        };
-
-        physical_page_status[upper_stack_status_index] = (page_status_t){
-            .pinned = TRUE,
-            .swap_loc = p->swap_loc,
-            .pte = &page_dir_base[user_stack_dir_index + 1],
-            .vaddr = (uint32_t*) 0,
-        };
-
-        physical_page_status[page_dir_status_index] = (page_status_t){
-            .pinned = TRUE,
-            .swap_loc = p->swap_loc,
-            .pte = 0, // A page dir cannot have a page table entry right? 
-            .vaddr = (uint32_t*) 0,
-        };
-
+        // page_dir_base[user_stack_dir_index] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)lower_stack);
+        // page_dir_base[user_stack_dir_index + 1] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)upper_stack);
+        //
+        // uint32_t lower_stack_status_index = STATUS_TABLE_INDEX(lower_stack);
+        // uint32_t upper_stack_status_index = STATUS_TABLE_INDEX(upper_stack);
+        // uint32_t page_dir_status_index = STATUS_TABLE_INDEX(page_dir_base);
+        // physical_page_status[lower_stack_status_index] = (page_status_t){
+        //     .pinned = TRUE,
+        //     .swap_loc = p->swap_loc,
+        //     .pte = &page_dir_base[user_stack_dir_index],
+        //     .vaddr = (uint32_t*) 0,
+        // };
+        //
+        // physical_page_status[upper_stack_status_index] = (page_status_t){
+        //     .pinned = TRUE,
+        //     .swap_loc = p->swap_loc,
+        //     .pte = &page_dir_base[user_stack_dir_index + 1],
+        //     .vaddr = (uint32_t*) 0,
+        // };
+        //
+        // physical_page_status[page_dir_status_index] = (page_status_t){
+        //     .pinned = TRUE,
+        //     .swap_loc = p->swap_loc,
+        //     .pte = 0, // A page dir cannot have a page table entry right? 
+        //     .vaddr = (uint32_t*) 0,
+        // };
+        //
         p->page_directory = page_dir_base;
     }
 }
@@ -238,13 +280,10 @@ void page_fault_handler(void)
     uint32_t vaddr = current_running->fault_addr;
     uint32_t page_dir_entry = current_running->page_directory[get_directory_index(vaddr)];
     // fetch_empty_page_addr calls swap_out which flushes the TLB
-    rsprintf("in pfh trying to fetch empty page\n");
     uint32_t free_page_addr = fetch_empty_page_addr();
-    rsprintf("Fetched page with address: %x\n", free_page_addr);
 
     if (!(PE_P & page_dir_entry))
     {
-        rsprintf("IN page dir entry part\n");
         /* !! cannot simply use swap in when loading a new page table!! 
          * This is not part of any program on USB, therfore a new table
          * needs to be created and properly loaded at the empty spot
@@ -272,12 +311,10 @@ void page_fault_handler(void)
     }
     else // page dir entry is present
     {
-        rsprintf("page dir entry was present\n");
         uint32_t* page_table_base = page_dir_entry & PE_BASE_ADDR_MASK;
         uint32_t page_table_entry = page_table_base[get_table_index(vaddr)];
         if(!(PE_P & page_table_entry)) 
         {
-            rsprintf("Page table entry was not present\n");
             swap_in(current_running->swap_loc, vaddr, free_page_addr);
 
             int idx = STATUS_TABLE_INDEX(free_page_addr);
@@ -291,7 +328,6 @@ void page_fault_handler(void)
             page_table_entry &= ~PE_BASE_ADDR_MASK; //clear the address bits
             page_table_entry |= (free_page_addr & PE_BASE_ADDR_MASK);
             page_table_base[get_table_index(vaddr)] = page_table_entry;
-            rsprintf("leaving critical\n");
 
             leave_critical();
             return;   
@@ -323,22 +359,22 @@ uint32_t fetch_empty_page_addr(void)
     rsprintf("Page number %d is not pinned\n", random_num);
 
     bool_t is_dirty = *physical_page_status[random_num].pte & PE_D;
-    rsprintf("checking if it is dirty\n");
     if (is_dirty) {
         rsprintf("Was dirty\n");
         // TODO - think something is wrong here, is the virtual address correct?
 
         // *pte gives us the address of the page table entry
         // This means base address of the page table and the offset
-        //
+
         // What represents the virtual address?
-        rsprintf("Virtual address is %x\n", (uint32_t) physical_page_status[random_num].vaddr);
         swap_out(physical_page_status[random_num].swap_loc, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
+    }
+    else {
+        rsprintf("Was not dirty\n");
     }
 
     *physical_page_status[random_num].pte &= ~PE_P; 
 
-    rsprintf("Set status correctly\n");
     return MEM_START + random_num * PAGE_SIZE;
 }
 
