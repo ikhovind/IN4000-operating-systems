@@ -89,8 +89,6 @@ void init_memory(void)
         }
     }
 
-    // need to set as not protected, because some parts of the page directory must be reachable
-    // by user processes
     page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, PROTECTED, (uint32_t) page_table_base);
     rsprintf("page_dir_addr[0] is %x\n", page_dir_addr[0]);
 
@@ -259,10 +257,6 @@ void page_fault_handler(void)
                  (current_running->is_thread) ? "thread" : "process",
                  current_running->pid);
         rsprintf("Faulting address: %x\n", current_running->fault_addr);
-        uint32_t cr0_wp = 0;
-
-        __asm__ volatile ("movl %%cr0, %0" : "=r" (cr0_wp));
-        rsprintf("CR0 WP: %x\n", cr0_wp);
         exit();
     }
 
@@ -295,6 +289,7 @@ void page_fault_handler(void)
         page_dir_entry |= (free_page_addr & PE_BASE_ADDR_MASK);
         current_running->page_directory[get_directory_index(vaddr)] = page_dir_entry;
 
+
         return;
     }
     else // page dir entry is present
@@ -303,7 +298,7 @@ void page_fault_handler(void)
         uint32_t page_table_entry = page_table_base[get_table_index(vaddr)];
         if(!(PE_P & page_table_entry)) 
         {
-            swap_in(current_running->swap_loc, vaddr, free_page_addr);
+            swap_in(current_running, vaddr, free_page_addr);
 
             int idx = STATUS_TABLE_INDEX(free_page_addr);
             physical_page_status[idx].pinned = FALSE; 
@@ -347,6 +342,7 @@ uint32_t fetch_empty_page_addr(void)
 
     *physical_page_status[random_num].pte &= ~PE_P; 
 
+
     return MEM_START + random_num * PAGE_SIZE;
 }
 
@@ -369,7 +365,7 @@ uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, 
 
 void swap_out(pcb_t* owner, uint32_t vaddr, uint32_t *page) {
     // aligned to 4KB page relative to proc_base_sector
-    uint32_t aligned_swap_loc = get_aligned_swap_loc(owner->swap_loc, vaddr);
+    uint32_t aligned_swap_loc = get_aligned_swap_loc(vaddr, owner);
 
     int rc = scsi_write(aligned_swap_loc, get_remaining_sectors(aligned_swap_loc, owner), (char*)page);
 
@@ -381,11 +377,11 @@ void swap_out(pcb_t* owner, uint32_t vaddr, uint32_t *page) {
     }
 }
 
-void swap_in(int proc_base_sector, uint32_t vaddr, uint32_t *page) {
+void swap_in(pcb_t *owner, uint32_t vaddr, uint32_t *page) {
     // aligned to 4KB page relative to proc_base_sector
-    uint32_t aligned_starting_loc = get_aligned_swap_loc(proc_base_sector, vaddr);
+    uint32_t aligned_starting_loc = get_aligned_swap_loc(vaddr, owner);
 
-    int rc = scsi_read(aligned_starting_loc, get_remaining_sectors(aligned_starting_loc, current_running), (char*)page);
+    int rc = scsi_read(aligned_starting_loc, get_remaining_sectors(aligned_starting_loc, owner), (char*)page);
 
     if (rc != 0) {
         rsprintf("Error reading from disk: %d\n", rc);
@@ -393,14 +389,14 @@ void swap_in(int proc_base_sector, uint32_t vaddr, uint32_t *page) {
     }
 }
 
-uint32_t get_aligned_swap_loc(int proc_base_sector, uint32_t vaddr) {
+uint32_t get_aligned_swap_loc(uint32_t vaddr, pcb_t *owner) {
     // Find out what block "offset" from process start the virtual address is
-    uint32_t vaddr_block = (vaddr - 0x1000000) / SECTOR_SIZE;
+    uint32_t vaddr_block = (vaddr - owner->start_pc) / SECTOR_SIZE;
     // This offset has to be on a 4KB boundary, so align by 8 blocks
     uint32_t aligned_vaddr_block = vaddr_block - (vaddr_block % SECTORS_PER_PAGE);
 
     // Then we load 4KB page, starting from process start
-    return proc_base_sector + aligned_vaddr_block;
+    return owner->swap_loc + aligned_vaddr_block;
 }
 
 /* This helper function returns the remaining sectors on USB that belong

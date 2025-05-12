@@ -84,7 +84,7 @@ extern uint32_t* kernel_page_dir;
 /* Initialize the memory system, called from kernel.c: _start() */
 void init_memory(void);
 
-uint32_t get_aligned_swap_loc(int proc_base_sector, uint32_t vaddr);
+uint32_t get_aligned_swap_loc(uint32_t vaddr, pcb_t *owner);
 int get_remaining_sectors(int start_setor, pcb_t* proc);
 
 /* Identity map memory ranges (used by USB subsystem) */
@@ -108,6 +108,6 @@ uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, 
 
 void swap_out(pcb_t* owner, uint32_t vaddr, uint32_t *page);
 
-void swap_in(int proc_base_sector, uint32_t vaddr, uint32_t *page);
+void swap_in(pcb_t *owner, uint32_t vaddr, uint32_t *page);
 
 #endif /* !MEMORY_H */
