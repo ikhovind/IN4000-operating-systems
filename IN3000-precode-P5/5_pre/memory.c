@@ -386,10 +386,12 @@ uint32_t get_aligned_swap_loc(int proc_base_sector, uint32_t vaddr) {
     return proc_base_sector + aligned_vaddr_block;
 }
 
-/* This helper function returns the remaining sectors on USB for the currently */
+/* This helper function returns the remaining sectors on USB that belong
+ * to the given process. 
+ * Result must be lower than maximum number of sectors per page. */
 int get_remaining_sectors(int start_sector, pcb_t* p) {
     int end_of_proc = p->swap_size + p->swap_loc;
-    int remaining_sectors = end_of_proc - start_sector;
-    return remaining_sectors > 0 ? remaining_sectors : 0;
+    int remaining_sectors = end_of_proc - start_sector > 0 ? end_of_proc - start_sector : 0;
+    return remaining_sectors > SECTORS_PER_PAGE ? SECTORS_PER_PAGE : remaining_sectors;
 }
 
