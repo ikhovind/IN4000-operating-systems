@@ -317,7 +317,7 @@ uint32_t fetch_empty_page_addr(void)
         random_num = rand() % PAGEABLE_PAGES;
     }
 
-    swap_out(physical_page_status[random_num].owner->swap_loc, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
+    swap_out(physical_page_status[random_num].owner, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
 
     *physical_page_status[random_num].pte &= ~PE_P; 
 
@@ -341,11 +341,11 @@ uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, 
     return entry;
 }
 
-void swap_out(int proc_base_sector, uint32_t vaddr, uint32_t *page) {
+void swap_out(pcb_t* owner, uint32_t vaddr, uint32_t *page) {
     // aligned to 4KB page relative to proc_base_sector
-    uint32_t aligned_swap_loc = get_aligned_swap_loc(proc_base_sector, vaddr);
+    uint32_t aligned_swap_loc = get_aligned_swap_loc(owner->swap_loc, vaddr);
 
-    int rc = scsi_write(aligned_swap_loc, SECTORS_PER_PAGE, (char*)page);
+    int rc = scsi_write(aligned_swap_loc, get_remaining_sectors(aligned_swap_loc, owner), (char*)page);
 
     flush_tlb_entry(vaddr);
 
@@ -359,7 +359,7 @@ void swap_in(int proc_base_sector, uint32_t vaddr, uint32_t *page) {
     // aligned to 4KB page relative to proc_base_sector
     uint32_t aligned_starting_loc = get_aligned_swap_loc(proc_base_sector, vaddr);
 
-    int rc = scsi_read(aligned_starting_loc, SECTORS_PER_PAGE, (char*)page);
+    int rc = scsi_read(aligned_starting_loc, get_remaining_sectors(aligned_starting_loc, current_running), (char*)page);
 
     if (rc != 0) {
         rsprintf("Error reading from disk: %d\n", rc);
@@ -376,3 +376,11 @@ uint32_t get_aligned_swap_loc(int proc_base_sector, uint32_t vaddr) {
     // Then we load 4KB page, starting from process start
     return proc_base_sector + aligned_vaddr_block;
 }
+
+/* This helper function returns the remaining sectors on USB for the currently */
+int get_remaining_sectors(int start_sector, pcb_t* p) {
+    int end_of_proc = p->swap_size + p->swap_loc;
+    int remaining_sectors = end_of_proc - start_sector;
+    return remaining_sectors > 0 ? remaining_sectors : 0;
+}
+
