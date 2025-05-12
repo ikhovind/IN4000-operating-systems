@@ -249,6 +249,7 @@ void setup_page_table(pcb_t *p)
 void page_fault_handler(void)
 {
     current_running->page_fault_count++;
+    rsprintf("Faulting address: %x\n", current_running->fault_addr);
     if (current_running->error_code & PE_P) { // P=1, other error
 
         rsprintf("Page fault: P=1, W/R=%d, U/S=%d. Exiting %s %d.\n", 
@@ -256,7 +257,6 @@ void page_fault_handler(void)
                  (current_running->error_code & PE_US) ? 1 : 0,
                  (current_running->is_thread) ? "thread" : "process",
                  current_running->pid);
-        rsprintf("Faulting address: %x\n", current_running->fault_addr);
         exit();
     }
 
