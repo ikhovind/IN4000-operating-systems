@@ -41,9 +41,6 @@ enum {
     PAGE_TABLE_SIZE = (1024 * 4096 - 1) /* size of a page table in bytes */
 };
 
-#define GET_STARTING_BLOCK(proc_base_sector, vaddr) \
-    proc_base_sector + (vaddr - 0x1000000) / PAGE_SIZE
-    // TODO: access PROCESS_LOCATION somehow
 
 #define STATUS_TABLE_INDEX(page_addr) \
     ((((uint32_t) page_addr & PE_BASE_ADDR_MASK) - MEM_START) / PAGE_SIZE)
@@ -86,6 +83,8 @@ extern uint32_t* kernel_page_dir;
 /* Prototypes */
 /* Initialize the memory system, called from kernel.c: _start() */
 void init_memory(void);
+
+uint32_t get_aligned_swap_loc(int proc_base_sector, uint32_t vaddr);
 
 /* Identity map memory ranges (used by USB subsystem) */
 int identity_map(uint32_t address, uint32_t size);

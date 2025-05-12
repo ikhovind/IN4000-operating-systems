@@ -213,42 +213,6 @@ void setup_page_table(pcb_t *p)
             .vaddr = (uint32_t*) 0,
         };
 
-        // Mark the stack pages as not present
-        // for (int i = 0; i < PAGE_N_ENTRIES; i++) {
-        //     upper_stack[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
-        //     lower_stack[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
-        // }
-
-        // uint32_t user_stack_dir_index = get_directory_index(p->user_stack);
-
-        // Finally add stack pages to the page directory
-        // page_dir_base[user_stack_dir_index] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)lower_stack);
-        // page_dir_base[user_stack_dir_index + 1] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t)upper_stack);
-        //
-        // uint32_t lower_stack_status_index = STATUS_TABLE_INDEX(lower_stack);
-        // uint32_t upper_stack_status_index = STATUS_TABLE_INDEX(upper_stack);
-        // uint32_t page_dir_status_index = STATUS_TABLE_INDEX(page_dir_base);
-        // physical_page_status[lower_stack_status_index] = (page_status_t){
-        //     .pinned = TRUE,
-        //     .swap_loc = p->swap_loc,
-        //     .pte = &page_dir_base[user_stack_dir_index],
-        //     .vaddr = (uint32_t*) 0,
-        // };
-        //
-        // physical_page_status[upper_stack_status_index] = (page_status_t){
-        //     .pinned = TRUE,
-        //     .swap_loc = p->swap_loc,
-        //     .pte = &page_dir_base[user_stack_dir_index + 1],
-        //     .vaddr = (uint32_t*) 0,
-        // };
-        //
-        // physical_page_status[page_dir_status_index] = (page_status_t){
-        //     .pinned = TRUE,
-        //     .swap_loc = p->swap_loc,
-        //     .pte = 0, // A page dir cannot have a page table entry right? 
-        //     .vaddr = (uint32_t*) 0,
-        // };
-        //
         p->page_directory = page_dir_base;
     }
 }
@@ -261,7 +225,6 @@ void setup_page_table(pcb_t *p)
 void page_fault_handler(void)
 {
     current_running->page_fault_count++;
-    enter_critical();
     if (current_running->error_code & PE_P) { // P=1, other error
 
         rsprintf("Page fault: P=1, W/R=%d, U/S=%d. Exiting %s %d.\n", 
@@ -274,7 +237,6 @@ void page_fault_handler(void)
 
         __asm__ volatile ("movl %%cr0, %0" : "=r" (cr0_wp));
         rsprintf("CR0 WP: %x\n", cr0_wp);
-        leave_critical();
         exit();
     }
 
@@ -307,7 +269,6 @@ void page_fault_handler(void)
         page_dir_entry |= (free_page_addr & PE_BASE_ADDR_MASK);
         current_running->page_directory[get_directory_index(vaddr)] = page_dir_entry;
 
-        leave_critical();
         return;
     }
     else // page dir entry is present
@@ -330,7 +291,6 @@ void page_fault_handler(void)
             page_table_entry |= (free_page_addr & PE_BASE_ADDR_MASK);
             page_table_base[get_table_index(vaddr)] = page_table_entry;
 
-            leave_critical();
             return;   
         }
         else // page should be missing but is marked as valid
@@ -357,22 +317,7 @@ uint32_t fetch_empty_page_addr(void)
         random_num = rand() % PAGEABLE_PAGES;
     }
 
-    rsprintf("Page number %d is not pinned\n", random_num);
-
-    bool_t is_dirty = *physical_page_status[random_num].pte & PE_D;
-    if (is_dirty) {
-        rsprintf("Was dirty\n");
-        // TODO - think something is wrong here, is the virtual address correct?
-
-        // *pte gives us the address of the page table entry
-        // This means base address of the page table and the offset
-
-        // What represents the virtual address?
-        swap_out(physical_page_status[random_num].swap_loc, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
-    }
-    else {
-        rsprintf("Was not dirty\n");
-    }
+    swap_out(physical_page_status[random_num].swap_loc, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
 
     *physical_page_status[random_num].pte &= ~PE_P; 
 
@@ -397,15 +342,37 @@ uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, 
 }
 
 void swap_out(int proc_base_sector, uint32_t vaddr, uint32_t *page) {
-    uint32_t starting_block = GET_STARTING_BLOCK(proc_base_sector, vaddr);
+    // aligned to 4KB page relative to proc_base_sector
+    uint32_t aligned_swap_loc = get_aligned_swap_loc(proc_base_sector, vaddr);
 
-    scsi_write(starting_block, SECTORS_PER_PAGE, (char*) page);
+    int rc = scsi_write(aligned_swap_loc, SECTORS_PER_PAGE, (char*)page);
 
     flush_tlb_entry(vaddr);
+
+    if (rc != 0) {
+        rsprintf("Error writing to disk: %d\n", rc);
+        return;
+    }
 }
 
 void swap_in(int proc_base_sector, uint32_t vaddr, uint32_t *page) {
-    uint32_t starting_block = GET_STARTING_BLOCK(proc_base_sector, vaddr);
+    // aligned to 4KB page relative to proc_base_sector
+    uint32_t aligned_starting_loc = get_aligned_swap_loc(proc_base_sector, vaddr);
 
-    scsi_read(starting_block, SECTORS_PER_PAGE, (char*) page);
+    int rc = scsi_read(aligned_starting_loc, SECTORS_PER_PAGE, (char*)page);
+
+    if (rc != 0) {
+        rsprintf("Error reading from disk: %d\n", rc);
+        return;
+    }
+}
+
+uint32_t get_aligned_swap_loc(int proc_base_sector, uint32_t vaddr) {
+    // Find out what block "offset" from process start the virtual address is
+    uint32_t vaddr_block = (vaddr - 0x1000000) / SECTOR_SIZE;
+    // This offset has to be on a 4KB boundary, so align by 8 blocks
+    uint32_t aligned_vaddr_block = vaddr_block - (vaddr_block % SECTORS_PER_PAGE);
+
+    // Then we load 4KB page, starting from process start
+    return proc_base_sector + aligned_vaddr_block;
 }
