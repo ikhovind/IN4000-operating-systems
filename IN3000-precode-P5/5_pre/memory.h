@@ -67,7 +67,7 @@ typedef struct free_page {
 
 typedef struct page_status {
     bool_t pinned;
-    uint32_t swap_loc;
+    pcb_t *owner;
     uint32_t *pte;
     uint32_t *vaddr;
 } page_status_t;
@@ -85,6 +85,7 @@ extern uint32_t* kernel_page_dir;
 void init_memory(void);
 
 uint32_t get_aligned_swap_loc(int proc_base_sector, uint32_t vaddr);
+uint32_t get_remaining_sectors
 
 /* Identity map memory ranges (used by USB subsystem) */
 int identity_map(uint32_t address, uint32_t size);

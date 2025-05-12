@@ -101,14 +101,14 @@ void init_memory(void)
 
     physical_page_status[STATUS_TABLE_INDEX(page_dir_addr)] = (page_status_t){
         .pinned = TRUE,
-        .swap_loc = 0, 
+        .owner = NULL, // pinned pages don't need an owner
         .pte = page_dir_addr,
         .vaddr = (uint32_t*) 0,
     };
 
     physical_page_status[STATUS_TABLE_INDEX(page_table_base)] = (page_status_t){
         .pinned = TRUE,
-        .swap_loc = 0,
+        .owner = NULL, // pinned pages don't need an owner
         .pte = page_table_base, // TODO is this correct
         .vaddr = (uint32_t*) 0,
     };
@@ -154,7 +154,7 @@ void setup_page_table(pcb_t *p)
 
         physical_page_status[STATUS_TABLE_INDEX(page_dir_base)] = (page_status_t){
             .pinned = TRUE,
-            .swap_loc = p->swap_loc,
+            .owner = p,
             .pte = 0,
             .vaddr = (uint32_t*) 0,
         };
@@ -196,19 +196,19 @@ void setup_page_table(pcb_t *p)
 
         physical_page_status[STATUS_TABLE_INDEX(stack_table)] = (page_status_t){
             .pinned = TRUE,
-            .swap_loc = p->swap_loc,
+            .owner = p,
             .pte = &page_dir_base[stack_dir_entry],
             .vaddr = (uint32_t*) 0,
         };
         physical_page_status[STATUS_TABLE_INDEX(upper_stack_content)] = (page_status_t){
             .pinned = TRUE,
-            .swap_loc = p->swap_loc,
+            .owner = p,
             .pte = &stack_table[stack_table_entry_high],
             .vaddr = (uint32_t*) 0,
         };
         physical_page_status[STATUS_TABLE_INDEX(lower_stack_content)] = (page_status_t){
             .pinned = TRUE,
-            .swap_loc = p->swap_loc,
+            .owner = p,
             .pte = &page_dir_base[stack_table_entry_low],
             .vaddr = (uint32_t*) 0,
         };
@@ -259,7 +259,7 @@ void page_fault_handler(void)
 
         int idx = STATUS_TABLE_INDEX(free_page_addr);
         physical_page_status[idx].pinned = TRUE; // page tables need to be pinned
-        physical_page_status[idx].swap_loc = 0; // pinned pages are not swapped out
+        physical_page_status[idx].owner = NULL; // pinned pages are not swapped out
         physical_page_status[idx].pte = &current_running->page_directory[get_directory_index(vaddr)];
         physical_page_status[idx].vaddr = 0;
 
@@ -281,7 +281,7 @@ void page_fault_handler(void)
 
             int idx = STATUS_TABLE_INDEX(free_page_addr);
             physical_page_status[idx].pinned = FALSE; 
-            physical_page_status[idx].swap_loc = current_running->swap_loc;
+            physical_page_status[idx].owner = current_running;
             physical_page_status[idx].pte = &page_table_base[get_table_index(vaddr)];
             physical_page_status[idx].vaddr = (uint32_t*) vaddr;
 
@@ -317,7 +317,7 @@ uint32_t fetch_empty_page_addr(void)
         random_num = rand() % PAGEABLE_PAGES;
     }
 
-    swap_out(physical_page_status[random_num].swap_loc, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
+    swap_out(physical_page_status[random_num].owner->swap_loc, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
 
     *physical_page_status[random_num].pte &= ~PE_P; 
 
