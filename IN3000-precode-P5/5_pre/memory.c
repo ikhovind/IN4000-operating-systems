@@ -140,7 +140,16 @@ void init_memory(void)
  */
 int identity_map(uint32_t address, uint32_t size)
 {
-    return ERR_DEV_MAP;
+    uint32_t page_table_addr = fetch_empty_page_addr();
+
+    for (int i = 0; i < size; i += PAGE_SIZE) {
+        uint32_t page_table_idx = get_table_index(address + i);
+        ((uint32_t*) page_table_addr)[page_table_idx] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, address + i);
+    }
+
+    kernel_page_dir[get_directory_index(address)] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, page_table_addr);
+
+    return 0;
 }
 
 void setup_page_table(pcb_t *p)
