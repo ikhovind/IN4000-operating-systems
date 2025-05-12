@@ -32,9 +32,6 @@ free_page_t *free_page_head;
 
 uint32_t *kernel_page_dir;
 
-uint32_t index_buf[100];
-uint32_t index_counter = 0;
-
 /* Use virtual address to get index in page directory.  */
 static inline uint32_t get_directory_index(uint32_t vaddr)
 {
@@ -88,13 +85,13 @@ void init_memory(void)
             page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, virtual_address);
         }
         else {
-            page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, virtual_address);
+            page_table_base[i] = get_page_table_entry(PRESENT, WRITEABLE, PROTECTED, virtual_address);
         }
     }
 
     // need to set as not protected, because some parts of the page directory must be reachable
     // by user processes
-    page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, (uint32_t) page_table_base);
+    page_dir_addr[0] = get_page_table_entry(PRESENT, WRITEABLE, PROTECTED, (uint32_t) page_table_base);
     rsprintf("page_dir_addr[0] is %x\n", page_dir_addr[0]);
 
     for (int i = 1; i < PAGE_N_ENTRIES; i++) {
@@ -143,39 +140,38 @@ void init_memory(void)
 int identity_map(uint32_t address, uint32_t size)
 {
 
-    enter_critical();
-    // check if page table is already present in page dir
-    uint32_t page_dir_entry = kernel_page_dir[get_directory_index(address)];
-    uint32_t page_table_addr;
-    if (!(page_dir_entry & PE_P)) {
-        page_table_addr = fetch_empty_page_addr();
+    for (int curr_addr = address; curr_addr < address + size; curr_addr += PAGE_SIZE) {
+        // check if page table is already present in page dir
+        uint32_t page_dir_entry = kernel_page_dir[get_directory_index(curr_addr)];
+        uint32_t page_table_addr;
+        if (page_dir_entry & PE_P) {
+            // If already present then just use existing page table
+            page_table_addr = page_dir_entry & PE_BASE_ADDR_MASK;
+        }
+        else {
+            // If not present then create a new page table
+            page_table_addr = fetch_empty_page_addr();
 
-        physical_page_status[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
-            .pinned = TRUE,
-            .owner = NULL, // pinned pages don't need an owner
-            .pte = &kernel_page_dir[get_directory_index(address)],
-            .vaddr = (uint32_t*) 0,
-        };
+            physical_page_status[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
+                .pinned = TRUE,
+                .owner = NULL, // pinned pages don't need an owner
+                .pte = &kernel_page_dir[get_directory_index(curr_addr)],
+                .vaddr = (uint32_t*) 0,
+            };
+        }
+
+        uint32_t page_table_idx = get_table_index(curr_addr);
+
+        // if the page table entry is already present, we need to
+        // return an error
+        if (((uint32_t*) page_table_addr)[page_table_idx] & PE_P) {
+            ASSERT2(0, "Cannot identity map page table entry that is already present");
+            return ERR_DEV_MAP;
+        }
+
+        ((uint32_t*) page_table_addr)[page_table_idx] =  get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, curr_addr & PE_BASE_ADDR_MASK);
+        kernel_page_dir[get_directory_index(curr_addr)] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, page_table_addr);
     }
-    else {
-        page_table_addr = page_dir_entry & PE_BASE_ADDR_MASK;
-    }
-
-    
-
-    for (int i = address; i < address + size; i += PAGE_SIZE) {
-        uint32_t page_table_idx = get_table_index(i);
-        ((uint32_t*) page_table_addr)[page_table_idx] = (i & PE_BASE_ADDR_MASK) | PRESENT | PE_RW | PE_US | PE_PWT | PE_PCD;
-    }
-
-    kernel_page_dir[get_directory_index(address)] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, page_table_addr);
-    kernel_page_dir[get_directory_index(address)] |= PE_PWT;
-    kernel_page_dir[get_directory_index(address)] |= PE_PCD;
-
-    index_buf[index_counter] = get_directory_index(address);
-    index_counter++;
-    //
-    leave_critical();
 
     return 0;
 }
@@ -196,23 +192,11 @@ void setup_page_table(pcb_t *p)
             .vaddr = (uint32_t*) 0,
         };
 
-        rsprintf("Fetched empty page addr: %x\n", page_dir_base);
         for (int i = 0; i < PAGE_N_ENTRIES; i++) {
-            // copy over the kernel page directory
-            page_dir_base[i] = kernel_page_dir[i];
+            // copy over the memory mapped parts of the kernel page directory
+            // Protections for kernel memory are in place in the kernel page table
+            page_dir_base[i] = kernel_page_dir[i] | PE_US;
         }
-
-        // TODO change this when implementing kernel identity map
-        for (int i = 1; i < PAGE_N_ENTRIES; i++) {
-            page_dir_base[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
-        }
-
-        for (int i = 0; i < index_counter; i++) {
-            rsprintf("Index buf %d: %x\n", i, index_buf[i]);
-            page_dir_base[index_buf[i]] = kernel_page_dir[index_buf[i]];
-        }
-
-        rsprintf("Done copying over\n");
 
         uint32_t* stack_table = (uint32_t*) fetch_empty_page_addr();
         uint32_t upper_stack_content = fetch_empty_page_addr();
