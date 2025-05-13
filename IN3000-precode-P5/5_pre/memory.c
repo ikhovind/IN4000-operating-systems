@@ -30,6 +30,8 @@ lock_t page_status_lock;
 free_page_t free_page_table[PAGEABLE_PAGES];
 lock_t free_page_lock;
 
+uint32_t page_choice_table[PAGEABLE_PAGES];
+
 free_page_t *free_page_head;
 
 uint32_t *kernel_page_dir;
@@ -365,19 +367,18 @@ uint32_t fetch_empty_page_addr(void)
         rsprintf("No free page when fetching\n");
 
         // count number of pinned pages
-        uint32_t pinned_pages = 0;
+        uint32_t free_pages = 0;
         for (int i = 0; i < PAGEABLE_PAGES; i++) {
-            if (page_status_table[i].pinned) {
-                pinned_pages++;
-                ASSERT2(pinned_pages < PAGEABLE_PAGES, "All pages are pinned");
+            if (!page_status_table[i].pinned) {
+                // store all free pages in page_choice_table
+                page_choice_table[free_pages] = i;
+                free_pages++;
             }
         }
+        ASSERT2(free_pages > 0, "All pages are pinned");
 
-        page_status_idx = rand() % PAGEABLE_PAGES;
-        while (page_status_table[page_status_idx].pinned) {
-            page_status_idx = rand() % PAGEABLE_PAGES;
-        }
-        rsprintf("page status idx is %d\n", page_status_idx);
+        // Randomly select one of the free pages
+        page_status_idx = page_choice_table[rand() % free_pages];
 
         *page_status_table[page_status_idx].pte &= ~PE_P; 
         swap_out(page_status_table[page_status_idx].owner, 
