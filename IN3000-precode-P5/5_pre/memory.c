@@ -24,9 +24,11 @@
 #include "usb/debug.h"
 
 
-page_status_t physical_page_status[PAGEABLE_PAGES];
+page_status_t page_status_table[PAGEABLE_PAGES];
+lock_t page_status_lock;
 
 free_page_t free_page_table[PAGEABLE_PAGES];
+lock_t free_page_lock;
 
 free_page_t *free_page_head;
 
@@ -57,7 +59,8 @@ static inline uint32_t get_table_index(uint32_t vaddr)
  */
 void init_memory(void)
 {
-    // first initialize the free page list
+    // initialize the free page list
+    lock_init(&free_page_lock);
     for (uint32_t i = 0; i < PAGEABLE_PAGES; i++) {
         free_page_table[i] = (free_page_t) {
             .base_address = (MEM_START + i * PAGE_SIZE),
@@ -67,10 +70,20 @@ void init_memory(void)
             free_page_table[i].next = &free_page_table[i + 1];
         }
     }
-
     free_page_head = &free_page_table[0];
+    
+    // initialize physical page status table
+    lock_init(&page_status_lock);
+    for (uint32_t i = 0; i < PAGEABLE_PAGES; i++) {
+        page_status_table[i] = (page_status_t) {
+            .pinned = FALSE,
+            .owner = NULL,
+            .pte = NULL,
+            .vaddr = NULL,
+        };
+    }
 
-    // then set up the page dir and first page table for the kernel threads
+    // set up the page dir and first page table for the kernel threads
     uint32_t page_dir_addr = fetch_empty_page_addr();
     uint32_t page_table_addr = fetch_empty_page_addr();
 
@@ -100,14 +113,14 @@ void init_memory(void)
         page_dir_ptr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
     }
 
-    physical_page_status[STATUS_TABLE_INDEX(page_dir_addr)] = (page_status_t){
+    page_status_table[STATUS_TABLE_INDEX(page_dir_addr)] = (page_status_t){
         .pinned = TRUE,
         .owner = NULL, // pinned pages don't need an owner
         .pte = page_dir_ptr,
         .vaddr = 0,
     };
 
-    physical_page_status[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
+    page_status_table[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
         .pinned = TRUE,
         .owner = NULL, // pinned pages don't need an owner
         .pte = page_table_ptr, // TODO is this correct
@@ -154,7 +167,7 @@ int identity_map(uint32_t address, uint32_t size)
             // If not present then create a new page table
             page_table_addr = fetch_empty_page_addr();
 
-            physical_page_status[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
+            page_status_table[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
                 .pinned = TRUE,
                 .owner = NULL, // pinned pages don't need an owner
                 .pte = &kernel_page_dir[get_directory_index(curr_addr)],
@@ -189,7 +202,7 @@ void setup_page_table(pcb_t *p)
         uint32_t page_dir_addr = fetch_empty_page_addr();
         uint32_t *page_dir_ptr = (uint32_t*) page_dir_addr;
 
-        physical_page_status[STATUS_TABLE_INDEX(page_dir_addr)] = (page_status_t){
+        page_status_table[STATUS_TABLE_INDEX(page_dir_addr)] = (page_status_t){
             .pinned = TRUE,
             .owner = p,
             .pte = 0,
@@ -270,20 +283,16 @@ void page_fault_handler(void)
 
     if (!(PE_P & page_dir_entry))
     {
-        /* !! cannot simply use swap in when loading a new page table!! 
-         * This is not part of any program on USB, therfore a new table
-         * needs to be created and properly loaded at the empty spot
-         * */
         // set up fresh, writable, unprotected page table
         for (int i  = 0; i < PAGE_N_ENTRIES; i++) {
             free_page_addr_ptr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
         }
 
         int idx = STATUS_TABLE_INDEX(free_page_addr);
-        physical_page_status[idx].pinned = TRUE; // page tables need to be pinned
-        physical_page_status[idx].owner = NULL; // pinned pages are not swapped out
-        physical_page_status[idx].pte = &current_running->page_directory[get_directory_index(vaddr)];
-        physical_page_status[idx].vaddr = 0;
+        page_status_table[idx].pinned = TRUE; // page tables need to be pinned
+        page_status_table[idx].owner = NULL; // pinned pages are not swapped out
+        page_status_table[idx].pte = &current_running->page_directory[get_directory_index(vaddr)];
+        page_status_table[idx].vaddr = 0;
 
         // set present bit and address to page table in page directory
         page_dir_entry |= PE_P;
@@ -303,10 +312,10 @@ void page_fault_handler(void)
             swap_in(current_running, vaddr, free_page_addr_ptr);
 
             int idx = STATUS_TABLE_INDEX(free_page_addr);
-            physical_page_status[idx].pinned = FALSE; 
-            physical_page_status[idx].owner = current_running;
-            physical_page_status[idx].pte = &page_table_ptr[get_table_index(vaddr)];
-            physical_page_status[idx].vaddr = vaddr;
+            //page_status_table[idx].pinned = FALSE; 
+            page_status_table[idx].owner = current_running;
+            page_status_table[idx].pte = &page_table_ptr[get_table_index(vaddr)];
+            page_status_table[idx].vaddr = vaddr;
 
             // set present bit and address to page in page table   
             page_table_entry |= PE_P;
@@ -314,6 +323,8 @@ void page_fault_handler(void)
             page_table_entry |= (free_page_addr & PE_BASE_ADDR_MASK);
             page_table_ptr[get_table_index(vaddr)] = page_table_entry;
 
+            // page may now be subject to race conditions 
+            page_status_table[idx].pinned = FALSE; 
             return;   
         }
         else // page should be missing but is marked as valid
@@ -324,28 +335,45 @@ void page_fault_handler(void)
     }
 }
 
+/*
+ * This function is called by the kernel to fetch a free page.
+ * Returned pages will be marked as pinned to avoid race conditions.
+ * Pages need to be unpinned before being deployed.
+ */
 uint32_t fetch_empty_page_addr(void)
 {
+    uint32_t page_status_idx;
+    lock_acquire(&free_page_lock);
+    lock_acquire(&page_status_lock);
+
     if (free_page_head != 0) {
         rsprintf("There was a free page when fetching\n");
-        uint32_t base_addr = free_page_head->base_address;
+        uint32_t base_address = free_page_head->base_address;
+        page_status_idx = STATUS_TABLE_INDEX(base_address);
         free_page_head = free_page_head->next;
-        return base_addr;
-    }
-    rsprintf("No free page when fetching\n");
-
-    uint32_t random_num = rand() % PAGEABLE_PAGES;
-
-    while (physical_page_status[random_num].pinned) {
-        random_num = rand() % PAGEABLE_PAGES;
     }
 
-    swap_out(physical_page_status[random_num].owner, (uint32_t) physical_page_status[random_num].vaddr, (uint32_t*) (MEM_START + random_num * PAGE_SIZE));
+    else { // must swap out a random page
+        rsprintf("No free page when fetching\n");
 
-    *physical_page_status[random_num].pte &= ~PE_P; 
+        uint32_t page_status_idx = rand() % PAGEABLE_PAGES;
+        int counter = 0; // to throw error if all pages have been tested
+        while (page_status_table[page_status_idx].pinned) {
+        page_status_idx = (page_status_idx + 1) % PAGEABLE_PAGES;
+        counter++;
+        ASSERT2(counter < PAGEABLE_PAGES, "No free pages available");
+        }
 
+        *page_status_table[page_status_idx].pte &= ~PE_P; 
+        swap_out(page_status_table[page_status_idx].owner, 
+                (uint32_t) page_status_table[page_status_idx].vaddr, 
+                (uint32_t*) (MEM_START + page_status_idx * PAGE_SIZE));
+    }
+    page_status_table[page_status_idx].pinned = TRUE;
+    lock_release(&page_status_lock);
+    lock_release(&free_page_lock);
 
-    return MEM_START + random_num * PAGE_SIZE;
+    return page_status_table[page_status_idx].vaddr;
 }
 
 

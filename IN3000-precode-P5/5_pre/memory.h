@@ -66,13 +66,14 @@ typedef struct free_page {
 } free_page_t ;
 
 typedef struct page_status {
+    lock_t page_lock;
     bool_t pinned;
     pcb_t *owner;
     uint32_t *pte;
     uint32_t vaddr;
 } page_status_t;
 
-extern page_status_t physical_page_status[PAGEABLE_PAGES];
+extern page_status_t page_status_table[PAGEABLE_PAGES];
 
 extern free_page_t free_page_table[PAGEABLE_PAGES];
 
