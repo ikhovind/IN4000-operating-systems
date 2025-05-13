@@ -373,7 +373,7 @@ uint32_t fetch_empty_page_addr(void)
     lock_release(&page_status_lock);
     lock_release(&free_page_lock);
 
-    return page_status_table[page_status_idx].vaddr;
+    return (uint32_t) page_status_table[page_status_idx].vaddr;
 }
 
 

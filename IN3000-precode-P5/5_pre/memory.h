@@ -66,7 +66,6 @@ typedef struct free_page {
 } free_page_t ;
 
 typedef struct page_status {
-    lock_t page_lock;
     bool_t pinned;
     pcb_t *owner;
     uint32_t *pte;
