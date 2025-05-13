@@ -1,7 +1,15 @@
 # Changes from the design document
-## Index in physical_page_status
+## Index in page_status_table
 Calculating the index of a physical page in the status table does absolutely not work by doing ```addr » PAGE_TABLE_BITS - 1MB```.
 Instead ```((free_page_addr & PE_BASE_ADDR_MASK) - MEM_START) / PAGE_SIZE```is used now.
+
+## Syncronization of paging structures
+List of free pages and page status table are shared resources and therefore need to be accessed carefully to avoid race conditions. 
+They will be protected by a simple lock. 
+
+In addition to that pages will need protection while being modified or setup (for example during swaps). This happens through the usage of the pinning functionaity. Every page returned by the helper function get_free_page_addr will be marked as pinned by default. This means it can be used without trouble before being deployed and (usually) unpinned. 
+
+Locking will not be used in memory_init as during startup there is nothing to interrupt this function. 
 
 ## Changes physical page status table
 In our design document the only members of the ``page_status_t`` struct
