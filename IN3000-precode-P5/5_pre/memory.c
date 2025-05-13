@@ -60,7 +60,7 @@ void init_memory(void)
     // first initialize the free page list
     for (uint32_t i = 0; i < PAGEABLE_PAGES; i++) {
         free_page_table[i] = (free_page_t) {
-            .base_address = (uint32_t *) (MEM_START + i * PAGE_SIZE),
+            .base_address = (MEM_START + i * PAGE_SIZE),
             .next = NULL, 
         };
         if (i < PAGEABLE_PAGES - 1) {
@@ -326,9 +326,9 @@ uint32_t fetch_empty_page_addr(void)
 {
     if (free_page_head != 0) {
         rsprintf("There was a free page when fetching\n");
-        uint32_t* base_addr = free_page_head->base_address;
+        uint32_t base_addr = free_page_head->base_address;
         free_page_head = free_page_head->next;
-        return (uint32_t) base_addr;
+        return base_addr;
     }
     rsprintf("No free page when fetching\n");
 

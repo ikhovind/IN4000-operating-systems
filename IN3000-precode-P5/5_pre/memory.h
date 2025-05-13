@@ -61,7 +61,7 @@ typedef enum {
 } user_super_bit_t;
 
 typedef struct free_page {
-    uint32_t *base_address; // baseaddress of 4kB page
+    uint32_t base_address; // baseaddress of 4kB page
     struct free_page *next; // next free page ;
 } free_page_t ;
 
