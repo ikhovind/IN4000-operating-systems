@@ -205,45 +205,39 @@ void setup_page_table(pcb_t *p)
         uint32_t stack_table_addr = fetch_empty_page_addr();
         uint32_t* stack_table_ptr = (uint32_t*) stack_table_addr;
 
-        uint32_t upper_stack_content_addr = fetch_empty_page_addr();
-        uint32_t lower_stack_content_addr = fetch_empty_page_addr();
+        for (int i = PROCESS_STACK; i > PROCESS_STACK - STACK_SIZE; i -= PAGE_SIZE) {
+            uint32_t page_dir_idx = get_directory_index(i);
+            // If page dir entry is not present, create one
+            if (!(page_dir_ptr[page_dir_idx] & PE_P)) {
+                uint32_t page_table_addr = fetch_empty_page_addr();
+                physical_page_status[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
+                    .pinned = TRUE,
+                    .owner = p,
+                    .pte = 0,
+                    .vaddr = 0,
+                };
 
-        uint32_t stack_dir_entry = get_directory_index(PROCESS_STACK);
-        uint32_t stack_table_entry_high = get_table_index(PROCESS_STACK);
-        uint32_t stack_table_entry_low = stack_table_entry_high -1;
 
-        page_dir_ptr[stack_dir_entry] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, stack_table_addr); 
-
-        for (int i = 0; i < PAGE_N_ENTRIES; i++) {
-            if (i == stack_table_entry_low) {
-                stack_table_ptr[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, lower_stack_content_addr);
+                page_dir_ptr[page_dir_idx] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, page_table_addr);
             }
-            else if (i == stack_table_entry_high) {
-                stack_table_ptr[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, upper_stack_content_addr);
-            }
-            else {
-                stack_table_ptr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
+            uint32_t* page_table_ptr = (uint32_t*) (page_dir_ptr[page_dir_idx] & PE_BASE_ADDR_MASK);
+            // if page table entry is not present, create one
+            uint32_t page_table_entry = page_table_ptr[get_table_index(i)];
+            if (!(page_table_entry & PE_P)) {
+                uint32_t stack_content_page_addr = fetch_empty_page_addr();
+                
+                physical_page_status[STATUS_TABLE_INDEX(stack_content_page_addr)] = (page_status_t){
+                    .pinned = TRUE,
+                    .owner = p,
+                    .pte = 0,
+                    .vaddr = 0,
+                };
+
+
+                page_table_ptr[get_table_index(i)] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, stack_content_page_addr);
             }
         }
 
-        physical_page_status[STATUS_TABLE_INDEX(stack_table_addr)] = (page_status_t){
-            .pinned = TRUE,
-            .owner = p,
-            .pte = &page_dir_ptr[stack_dir_entry],
-            .vaddr = 0,
-        };
-        physical_page_status[STATUS_TABLE_INDEX(upper_stack_content_addr)] = (page_status_t){
-            .pinned = TRUE,
-            .owner = p,
-            .pte = &stack_table_ptr[stack_table_entry_high],
-            .vaddr = 0,
-        };
-        physical_page_status[STATUS_TABLE_INDEX(lower_stack_content_addr)] = (page_status_t){
-            .pinned = TRUE,
-            .owner = p,
-            .pte = &page_dir_ptr[stack_table_entry_low],
-            .vaddr = 0,
-        };
 
         p->page_directory = page_dir_ptr;
     }
