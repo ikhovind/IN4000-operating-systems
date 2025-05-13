@@ -79,7 +79,7 @@ void init_memory(void)
             .pinned = FALSE,
             .owner = NULL,
             .pte = NULL,
-            .vaddr = NULL,
+            .vaddr = 0,
         };
     }
 
@@ -218,18 +218,26 @@ void setup_page_table(pcb_t *p)
         uint32_t stack_table_addr = fetch_empty_page_addr();
         uint32_t* stack_table_ptr = (uint32_t*) stack_table_addr;
 
-        for (int i = PROCESS_STACK; i > PROCESS_STACK - STACK_SIZE; i -= PAGE_SIZE) {
+        uint32_t dist_to_prev_page = (PROCESS_STACK % PAGE_SIZE);
+
+        if (dist_to_prev_page == 0) {
+            dist_to_prev_page = PAGE_SIZE;
+        }
+        uint32_t addr_of_top_stack_page = PROCESS_STACK - dist_to_prev_page;
+
+        uint32_t counter = 0;
+        for (uint32_t i = addr_of_top_stack_page; i >= PROCESS_STACK - STACK_SIZE; i -= PAGE_SIZE) {
             uint32_t page_dir_idx = get_directory_index(i);
             // If page dir entry is not present, create one
             if (!(page_dir_ptr[page_dir_idx] & PE_P)) {
                 uint32_t page_table_addr = fetch_empty_page_addr();
+
                 page_status_table[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
                     .pinned = TRUE,
                     .owner = p,
                     .pte = 0,
                     .vaddr = 0,
                 };
-
 
                 page_dir_ptr[page_dir_idx] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, page_table_addr);
             }
@@ -356,12 +364,12 @@ uint32_t fetch_empty_page_addr(void)
     else { // must swap out a random page
         rsprintf("No free page when fetching\n");
 
-        uint32_t page_status_idx = rand() % PAGEABLE_PAGES;
+        page_status_idx = rand() % PAGEABLE_PAGES;
         int counter = 0; // to throw error if all pages have been tested
         while (page_status_table[page_status_idx].pinned) {
-        page_status_idx = (page_status_idx + 1) % PAGEABLE_PAGES;
-        counter++;
-        ASSERT2(counter < PAGEABLE_PAGES, "No free pages available");
+            page_status_idx = (page_status_idx + 1) % PAGEABLE_PAGES;
+            counter++;
+            ASSERT2(counter < PAGEABLE_PAGES, "No free pages available");
         }
 
         *page_status_table[page_status_idx].pte &= ~PE_P; 
@@ -373,7 +381,7 @@ uint32_t fetch_empty_page_addr(void)
     lock_release(&page_status_lock);
     lock_release(&free_page_lock);
 
-    return (uint32_t) page_status_table[page_status_idx].vaddr;
+    return MEM_START + page_status_idx * PAGE_SIZE;
 }
 
 
