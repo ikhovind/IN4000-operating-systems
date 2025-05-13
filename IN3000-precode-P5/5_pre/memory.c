@@ -100,14 +100,14 @@ void init_memory(void)
         .pinned = TRUE,
         .owner = NULL, // pinned pages don't need an owner
         .pte = page_dir_addr,
-        .vaddr = (uint32_t*) 0,
+        .vaddr = 0,
     };
 
     physical_page_status[STATUS_TABLE_INDEX(page_table_base)] = (page_status_t){
         .pinned = TRUE,
         .owner = NULL, // pinned pages don't need an owner
         .pte = page_table_base, // TODO is this correct
-        .vaddr = (uint32_t*) 0,
+        .vaddr = 0,
     };
 
     // save the page dir address, as it will be used later when setting up threads
@@ -154,7 +154,7 @@ int identity_map(uint32_t address, uint32_t size)
                 .pinned = TRUE,
                 .owner = NULL, // pinned pages don't need an owner
                 .pte = &kernel_page_dir[get_directory_index(curr_addr)],
-                .vaddr = (uint32_t*) 0,
+                .vaddr = 0,
             };
         }
 
@@ -187,7 +187,7 @@ void setup_page_table(pcb_t *p)
             .pinned = TRUE,
             .owner = p,
             .pte = 0,
-            .vaddr = (uint32_t*) 0,
+            .vaddr = 0,
         };
 
         for (int i = 0; i < PAGE_N_ENTRIES; i++) {
@@ -222,19 +222,19 @@ void setup_page_table(pcb_t *p)
             .pinned = TRUE,
             .owner = p,
             .pte = &page_dir_base[stack_dir_entry],
-            .vaddr = (uint32_t*) 0,
+            .vaddr = 0,
         };
         physical_page_status[STATUS_TABLE_INDEX(upper_stack_content)] = (page_status_t){
             .pinned = TRUE,
             .owner = p,
             .pte = &stack_table[stack_table_entry_high],
-            .vaddr = (uint32_t*) 0,
+            .vaddr = 0,
         };
         physical_page_status[STATUS_TABLE_INDEX(lower_stack_content)] = (page_status_t){
             .pinned = TRUE,
             .owner = p,
             .pte = &page_dir_base[stack_table_entry_low],
-            .vaddr = (uint32_t*) 0,
+            .vaddr = 0,
         };
 
         p->page_directory = page_dir_base;
@@ -264,6 +264,7 @@ void page_fault_handler(void)
     uint32_t page_dir_entry = current_running->page_directory[get_directory_index(vaddr)];
     // fetch_empty_page_addr calls swap_out which flushes the TLB
     uint32_t free_page_addr = fetch_empty_page_addr();
+    uint32_t* free_page_addr_ptr = (uint32_t*) free_page_addr;
 
     if (!(PE_P & page_dir_entry))
     {
@@ -272,7 +273,6 @@ void page_fault_handler(void)
          * needs to be created and properly loaded at the empty spot
          * */
         // set up fresh, writable, unprotected page table
-        uint32_t* free_page_addr_ptr = (uint32_t*) free_page_addr;
         for (int i  = 0; i < PAGE_N_ENTRIES; i++) {
             free_page_addr_ptr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
         }
@@ -294,17 +294,17 @@ void page_fault_handler(void)
     }
     else // page dir entry is present
     {
-        uint32_t* page_table_base = page_dir_entry & PE_BASE_ADDR_MASK;
+        uint32_t* page_table_base = (uint32_t*) (page_dir_entry & PE_BASE_ADDR_MASK);
         uint32_t page_table_entry = page_table_base[get_table_index(vaddr)];
         if(!(PE_P & page_table_entry)) 
         {
-            swap_in(current_running, vaddr, free_page_addr);
+            swap_in(current_running, vaddr, free_page_addr_ptr);
 
             int idx = STATUS_TABLE_INDEX(free_page_addr);
             physical_page_status[idx].pinned = FALSE; 
             physical_page_status[idx].owner = current_running;
             physical_page_status[idx].pte = &page_table_base[get_table_index(vaddr)];
-            physical_page_status[idx].vaddr = (uint32_t*) vaddr;
+            physical_page_status[idx].vaddr = vaddr;
 
             // set present bit and address to page in page table   
             page_table_entry |= PE_P;
