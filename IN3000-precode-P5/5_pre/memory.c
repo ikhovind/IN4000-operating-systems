@@ -116,14 +116,14 @@ void init_memory(void)
     page_status_table[STATUS_TABLE_INDEX(page_dir_addr)] = (page_status_t){
         .pinned = TRUE,
         .owner = NULL, // pinned pages don't need an owner
-        .pte = page_dir_ptr,
+        .pte = 0,
         .vaddr = 0,
     };
 
     page_status_table[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
         .pinned = TRUE,
         .owner = NULL, // pinned pages don't need an owner
-        .pte = page_table_ptr, // TODO is this correct
+        .pte = 0, // not used for pinned pages
         .vaddr = 0,
     };
 
@@ -364,13 +364,20 @@ uint32_t fetch_empty_page_addr(void)
     else { // must swap out a random page
         rsprintf("No free page when fetching\n");
 
-        page_status_idx = rand() % PAGEABLE_PAGES;
-        int counter = 0; // to throw error if all pages have been tested
-        while (page_status_table[page_status_idx].pinned) {
-            page_status_idx = (page_status_idx + 1) % PAGEABLE_PAGES;
-            counter++;
-            ASSERT2(counter < PAGEABLE_PAGES, "No free pages available");
+        // count number of pinned pages
+        uint32_t pinned_pages = 0;
+        for (int i = 0; i < PAGEABLE_PAGES; i++) {
+            if (page_status_table[i].pinned) {
+                pinned_pages++;
+                ASSERT2(pinned_pages < PAGEABLE_PAGES, "All pages are pinned");
+            }
         }
+
+        page_status_idx = rand() % PAGEABLE_PAGES;
+        while (page_status_table[page_status_idx].pinned) {
+            page_status_idx = rand() % PAGEABLE_PAGES;
+        }
+        rsprintf("page status idx is %d\n", page_status_idx);
 
         *page_status_table[page_status_idx].pte &= ~PE_P; 
         swap_out(page_status_table[page_status_idx].owner, 
