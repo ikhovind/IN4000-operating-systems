@@ -223,7 +223,7 @@ void setup_page_table(pcb_t *p)
             // If page dir entry is not present, create one
             if (!(page_dir_ptr[page_dir_idx] & PE_P)) {
                 uint32_t page_table_addr = fetch_empty_page_addr();
-                physical_page_status[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
+                page_status_table[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
                     .pinned = TRUE,
                     .owner = p,
                     .pte = 0,
@@ -239,7 +239,7 @@ void setup_page_table(pcb_t *p)
             if (!(page_table_entry & PE_P)) {
                 uint32_t stack_content_page_addr = fetch_empty_page_addr();
                 
-                physical_page_status[STATUS_TABLE_INDEX(stack_content_page_addr)] = (page_status_t){
+                page_status_table[STATUS_TABLE_INDEX(stack_content_page_addr)] = (page_status_t){
                     .pinned = TRUE,
                     .owner = p,
                     .pte = 0,
