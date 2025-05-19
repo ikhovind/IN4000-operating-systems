@@ -231,9 +231,6 @@ void setup_page_table(pcb_t *p)
             page_dir_ptr[i] = kernel_page_dir[i] | PE_US;
         }
 
-        uint32_t stack_table_addr = fetch_empty_page_addr();
-        uint32_t* stack_table_ptr = (uint32_t*) stack_table_addr;
-
         uint32_t dist_to_prev_page = (PROCESS_STACK % PAGE_SIZE);
 
         if (dist_to_prev_page == 0) {
