@@ -24,7 +24,7 @@ enum {
 
     /* Constants to simulate a very small physical memory. */
     MEM_START = 0x100000, /* 1MB */
-    PAGEABLE_PAGES = 38,
+    PAGEABLE_PAGES = 33,
     MAX_PHYSICAL_MEMORY = (MEM_START + PAGEABLE_PAGES * PAGE_SIZE),
 
     /* number of kernel page tables */
