@@ -289,6 +289,15 @@ void setup_page_table(pcb_t *p)
  */
 void page_fault_handler(void)
 {
+    // debug print statement to see number of pinned pages
+    long eflags = CLI_FL();
+    int count_pinned = 0;
+    for (int i = 0; i < PAGEABLE_PAGES; i++) {
+        if (page_status_table[i].pinned) count_pinned++; 
+    }
+    rsprintf("Amount of pinned pages: %d \n", count_pinned);
+    STI_FL(eflags);
+
     current_running->page_fault_count++;
     rsprintf("Faulting address: %x\n", current_running->fault_addr);
     if (current_running->error_code & PE_P) { // P=1, other error
