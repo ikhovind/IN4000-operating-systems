@@ -1,3 +1,14 @@
+# Pageable Pages
+We have set the amount of pageable pages to *38*. This enables swapping but still allows for enough space for all the pages that need to be pinned.
+If swapping occurs "No free page when fetching" is being printed in serial.out.
+
+Every process needs their page directory, various page tables for the code, stack page table and stack pages pinned (5*(1+2+1+2)=30).
+In addition to that the kernel has a pinned directory and one pinned page table for the content of the kernel space (1+1=2).
+Testing has shown that the total amount of pinned pages is in between 32 and 33. This is due to our handling of synchronizing the paging structures, as mentioned [below](#syncronization-of-paging-structures).
+
+The OS also works with only 35 pages but is painfully slow then.
+
+
 # Changes from the design document
 ## Index in page_status_table
 Calculating the index of a physical page in the status table does absolutely not work by doing ```addr » PAGE_TABLE_BITS - 1MB```.
