@@ -53,16 +53,8 @@ static inline uint32_t get_table_index(uint32_t vaddr)
     return (vaddr & PAGE_TABLE_MASK) >> PAGE_TABLE_BITS;
 }
 
-/*
- * init_memory()
- *
- * called once by _start() in kernel.c
- * You need to set up the virtual memory map for the kernel here.
- */
-void init_memory(void)
-{
-    // initialize the free page list
-    lock_init(&free_page_lock);
+// see memory.h
+void initialize_free_page_table(void) {
     for (uint32_t i = 0; i < PAGEABLE_PAGES; i++) {
         free_page_table[i] = (free_page_t) {
             .base_address = (MEM_START + i * PAGE_SIZE),
@@ -73,9 +65,10 @@ void init_memory(void)
         }
     }
     free_page_head = &free_page_table[0];
-    
-    // initialize physical page status table
-    lock_init(&page_status_lock);
+}
+
+// see memory.h
+void initialize_page_status_table(void) {
     for (uint32_t i = 0; i < PAGEABLE_PAGES; i++) {
         page_status_table[i] = (page_status_t) {
             .pinned = FALSE,
@@ -84,12 +77,12 @@ void init_memory(void)
             .vaddr = 0,
         };
     }
+}
 
-    // set up the page dir and first page table for the kernel threads
-    uint32_t page_dir_addr = fetch_empty_page_addr();
+// see memory.h
+uint32_t get_kernel_memory_page_table() {
     uint32_t page_table_addr = fetch_empty_page_addr();
 
-    uint32_t* page_dir_ptr = (uint32_t*) page_dir_addr;
     uint32_t* page_table_ptr = (uint32_t*) page_table_addr;
 
 
@@ -100,16 +93,45 @@ void init_memory(void)
         // in order to allow user processes to access the framebuffer.
         // 0xb8000 - 0xb8fff is the range for the framebuffer
         if (virtual_address == SCREEN_ADDR) {
-            rsprintf("Setting up framebuffer mapping\n");
             page_table_ptr[i] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, virtual_address);
         }
         else {
             page_table_ptr[i] = get_page_table_entry(PRESENT, WRITEABLE, PROTECTED, virtual_address);
         }
     }
+    page_status_table[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
+        .pinned = TRUE,
+        .owner = NULL, // pinned pages don't need an owner
+        .pte = 0, // not used for pinned pages
+        .vaddr = 0,
+    };
+    
+    return page_table_addr;
+}
 
-    page_dir_ptr[0] = get_page_table_entry(PRESENT, WRITEABLE, PROTECTED, page_table_addr);
-    rsprintf("page_dir_addr[0] is %x\n", page_dir_ptr[0]);
+/*
+ * init_memory()
+ *
+ * called once by _start() in kernel.c
+ * You need to set up the virtual memory map for the kernel here.
+ */
+void init_memory(void)
+{
+    // initialize the free page list
+    lock_init(&free_page_lock);
+    // initialize physical page status table
+    lock_init(&page_status_lock);
+
+    initialize_free_page_table();
+
+    initialize_page_status_table();
+
+    // set up the page dir and first page table for the kernel threads
+    uint32_t page_dir_addr = fetch_empty_page_addr();
+
+    uint32_t* page_dir_ptr = (uint32_t*) page_dir_addr;
+
+    page_dir_ptr[0] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, get_kernel_memory_page_table());
 
     for (int i = 1; i < PAGE_N_ENTRIES; i++) {
         page_dir_ptr[i] = get_page_table_entry(NOT_PRESENT, WRITEABLE, NOT_PROTECTED, 0);
@@ -119,13 +141,6 @@ void init_memory(void)
         .pinned = TRUE,
         .owner = NULL, // pinned pages don't need an owner
         .pte = 0,
-        .vaddr = 0,
-    };
-
-    page_status_table[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
-        .pinned = TRUE,
-        .owner = NULL, // pinned pages don't need an owner
-        .pte = 0, // not used for pinned pages
         .vaddr = 0,
     };
 
@@ -156,7 +171,6 @@ void init_memory(void)
  */
 int identity_map(uint32_t address, uint32_t size)
 {
-
     for (int curr_addr = address; curr_addr < address + size; curr_addr += PAGE_SIZE) {
         // check if page table is already present in page dir
         uint32_t page_dir_entry = kernel_page_dir[get_directory_index(curr_addr)];
@@ -225,9 +239,11 @@ void setup_page_table(pcb_t *p)
         if (dist_to_prev_page == 0) {
             dist_to_prev_page = PAGE_SIZE;
         }
+
+        // The stack is over multiple pages. We want to find the
+        // starting address of the page which includes PROCESS_STACK
         uint32_t addr_of_top_stack_page = PROCESS_STACK - dist_to_prev_page;
 
-        uint32_t counter = 0;
         for (uint32_t i = addr_of_top_stack_page; i >= PROCESS_STACK - STACK_SIZE; i -= PAGE_SIZE) {
             uint32_t page_dir_idx = get_directory_index(i);
             // If page dir entry is not present, create one
@@ -237,18 +253,21 @@ void setup_page_table(pcb_t *p)
                 page_status_table[STATUS_TABLE_INDEX(page_table_addr)] = (page_status_t){
                     .pinned = TRUE,
                     .owner = p,
-                    .pte = 0,
+                    .pte = 0, // not used for pinned pages
                     .vaddr = 0,
                 };
 
                 page_dir_ptr[page_dir_idx] = get_page_table_entry(PRESENT, WRITEABLE, NOT_PROTECTED, page_table_addr);
             }
+
             uint32_t* page_table_ptr = (uint32_t*) (page_dir_ptr[page_dir_idx] & PE_BASE_ADDR_MASK);
-            // if page table entry is not present, create one
             uint32_t page_table_entry = page_table_ptr[get_table_index(i)];
+
+            // if page table entry is not present, create one
             if (!(page_table_entry & PE_P)) {
                 uint32_t stack_content_page_addr = fetch_empty_page_addr();
                 
+                // Pin content of the stack content
                 page_status_table[STATUS_TABLE_INDEX(stack_content_page_addr)] = (page_status_t){
                     .pinned = TRUE,
                     .owner = p,
@@ -291,6 +310,7 @@ void page_fault_handler(void)
     uint32_t free_page_addr = fetch_empty_page_addr();
     uint32_t* free_page_addr_ptr = (uint32_t*) free_page_addr;
 
+    // If we have hit an address that is marked as not present in the page directory
     if (!(PE_P & page_dir_entry))
     {
         // set up fresh, writable, unprotected page table
@@ -392,7 +412,6 @@ uint32_t fetch_empty_page_addr(void)
     return MEM_START + page_status_idx * PAGE_SIZE;
 }
 
-
 uint32_t get_page_table_entry(present_bit_t present, writeable_bit_t writeable, user_super_bit_t u_s, uint32_t page_base_addr) {
     uint32_t entry = 0;
     if (present == PRESENT) {
@@ -435,6 +454,7 @@ void swap_in(pcb_t *owner, uint32_t vaddr, uint32_t *page) {
     }
 }
 
+// see memory.h
 uint32_t get_aligned_swap_loc(uint32_t vaddr, pcb_t *owner) {
     // Find out what block "offset" from process start the virtual address is
     uint32_t vaddr_block = (vaddr - owner->start_pc) / SECTOR_SIZE;

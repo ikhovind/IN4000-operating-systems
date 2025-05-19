@@ -84,7 +84,36 @@ extern uint32_t* kernel_page_dir;
 /* Initialize the memory system, called from kernel.c: _start() */
 void init_memory(void);
 
+/**
+ * Initialize the linked list and array of free pages.
+ *
+ * Sets up the base address as well as the next pointer for each page.
+ */
+void initialize_free_page_table(void);
+
+/**
+ * Initialize the page status table.
+ *
+ * Mark all pages as not pinned
+ */
+void initialize_page_status_table(void);
+
+/**
+ * Initialize and return a page table to be used for the first
+ * element in the kernel page directory.
+ *
+ * Sets up the necessary protection bits for the frame buffer and the rest
+ * of kernel memory. Pins the page table before returning
+ *
+ * Returns: The address of a pinned page table, containing the page table entries.
+ */
+uint32_t get_kernel_memory_page_table();
+
+/**
+ * Calculate the sector to swap to, for the given pcb and the given virtual address.
+ */
 uint32_t get_aligned_swap_loc(uint32_t vaddr, pcb_t *owner);
+
 int get_remaining_sectors(int start_setor, pcb_t* proc);
 
 /* Identity map memory ranges (used by USB subsystem) */
