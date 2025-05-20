@@ -23,12 +23,19 @@ Locking will not be used in memory_init as during startup there is nothing to in
 ## Changes physical page status table
 In our design document the only members of the ``page_status_t`` struct
 was ``bool_t pinned``, ``uint32_t swap_loc``, ``uint32_t *pte``. In the implementation
-we found that we needed additional data, and added ``bool_t pinned``, ``uint32_t swap_loc``,
-``pcb_t *owner`` and ``uint32_t *vaddr``.
+we found that we needed additional data, and ended up with:
+```
+typedef struct page_status {
+    bool_t pinned;
+    pcb_t *owner;
+    uint32_t *pte;
+    uint32_t vaddr;
+} page_status_t;
+```
 
-This was changed because we found that we needed the swap_size in orde rto ensure that
-we do not write past the valid swap area of the given proecss. We needed the virtual address
-which points to this physical page in order to swap to the correct location.
+This was changed because we found that we needed ``swap_size``, ``swap_loc`` and ``start_pc`` from ``pcb_t`` 
+in order to calculate the correct swap area for a process. The virtual address which this
+page represents was needed to index correctly into the given process' swap space.
 
 ## Changes in init_memory()
 The display frame buffer area listed in our design document is wrong.
