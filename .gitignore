@@ -35,3 +35,15 @@
 **/thread.o
 **/time.o
 **/util.o
+Protected Mode Software Architecture.pdf
+
+**/*.aux
+**/*.log
+**/*.out
+**/*.pdf
+**/*.tar.gz
+
+**/Seabios.bin
+**/VGABIOS-lgpl-latest
+**/bochsrc-2021.txt
+**/run_sim.sh
