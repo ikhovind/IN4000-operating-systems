@@ -56,6 +56,41 @@
     \section{High level design}
 
     \section{Low level design}
+    \subsection{System calls}
+    \subsubsection{fs\_chdir} 
+    \subsubsection{fs\_close} 
+    \subsubsection{fs\_link}
+    \subsubsection{fs\_lseek} 
+    \subsubsection{fs\_mkdir} 
+    \subsubsection{fs\_mkfs} 
+    \subsubsection{fs\_open} 
+    \subsubsection{fs\_read} 
+    \subsubsection{fs\_rmdir} 
+    \subsubsection{fs\_stat}
+    \subsubsection{fs\_unlink} 
+    \subsubsection{fs\_write} 
+
+    \subsection{Disk Layout}
+    \subsubsection{Boot block}
+    \subsubsection{super block}
+    \subsubsection{i-nodes}
+    \begin{quote}
+        Your i-node can implement a greatly simplified i-node 
+        structure instead of using 13 pointers like in Unix 
+        file systems. Your i-node can simply have 6 pointers 
+        (all direct pointers). You don't have to implement indirect pointers.
+    \end{quote}
+    \subsubsection{Data blocks}
+    \subsubsection{Managing free blocks}
+    \begin{quote}
+        You also need to figure out how to manage free sectors. You can use a simple bit-map scheme discussed in class
+    \end{quote}
+
+    \subsection{Reading and writing blocks}
+    \subsubsection{\texttt{block\_init()}}
+    \subsubsection{\texttt{block\_destruct()}}
+    \subsubsection{\texttt{block\_read()}}
+    \subsubsection{\texttt{block\_write()}}
 
 \end{document}
 
