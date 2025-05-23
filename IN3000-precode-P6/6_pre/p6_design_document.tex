@@ -72,8 +72,99 @@
 
     \subsection{Disk Layout}
     \subsubsection{Boot block}
+    The boot block is the first block of the disk partition.
+    It is placed at the beginning of a partition by the
+    createimage utility. After this 512 byte block, the
+    kernel immediately follows. This kernel occupies \texttt{os\_size}
+    blocks as given in \texttt{block.c}.
+
     \subsubsection{super block}
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+        typedef short blknum_t; /* type for disk block number */
+
+        struct disk_superblock {
+            short ninodes;          /* number of index nodes in the filesystem */
+            short ndata_blks;       /* number of data blocks */
+            blknum_t root_inode;    /* block number of inode for the root dir */
+            short max_filesize;     /* the size of the largest file */
+        };
+    \end{lstlisting}
+    \caption{C struct for the superblock as stored on disk}
+    \end{figure}
+
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+        /*
+         * The superblock as used in memory. The dirty member is true if
+         * filesystem metadata needs to be updated (happens when one of the
+         * inode bitmaps is changed).
+         */
+        struct mem_superblock {
+            struct disk_superblock d_super;
+            void *ibmap;    /* bitmap for inodes */
+            void *dbmap;    /* bitmap for data blocks */
+            char dirty;
+        };
+    \end{lstlisting}
+    \caption{C struct for the superblock as stored in memory}
+    \end{figure}
+
     \subsubsection{i-nodes}
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+    #define INODE_NDIRECT 8 /* number of direct disk blocks in an inode */
+
+    struct disk_inode {
+        short type;     /* file type */
+        int size;       /* file size in bytes */
+        short nlinks;   /* number of directory entries referring to this file */
+        /* pointers to the first NDIRECT blocks */
+        blknum_t direct[INODE_NDIRECT];
+    /*      blknum_t indirect; /\* The rest of the blocks *\/ */
+    };
+
+    /*
+     * Index node as used in memory; contains everything that is stored on
+     * disk as well as:
+     * open_count: The number of opens done on this file.
+     * inode_num: its inode_number.
+     * dirty: True if the inode needs to be updated on disk.
+     * pos: The current read/write position (if we implement fork(), then
+     * we can't have this field here anymore).
+     */
+
+    struct mem_inode {
+        struct disk_inode d_inode;
+        short open_count;
+        int pos;
+        inode_t inode_num;
+        char dirty;
+    };
+
+    \end{lstlisting}
+    \caption{C struct for the inodes}
+    \end{figure}
+    An i-node is a data structure on a filesystem that stores
+    information about a file or a directory.
+    It stores the attributes and disk block locations of the
+    object's data.
+
+    For directories:
+        "Their data blocks will contain a list of filenames and respective i-node numbers"
+    Root inode points to root directory
+    This will contain list of filenames and their inodes in the root directory
+    
+
+
+        I-node block: contains all the i-nodes in the FS
+        \begin{itemize}
+            \item both used and unused
+            \item consider how many sectors it should occupy
+        \end{itemize}
     \begin{quote}
         Your i-node can implement a greatly simplified i-node 
         structure instead of using 13 pointers like in Unix 
@@ -81,9 +172,19 @@
         (all direct pointers). You don't have to implement indirect pointers.
     \end{quote}
     \subsubsection{Data blocks}
-    \subsubsection{Managing free blocks}
+    \subsubsection{Allocation Bitmap}
+
+    Keeps track of free / used data blocks
+    \begin{itemize}
+        \item Allocate new block
+        \item create new file
+        \item append to end of file
+        \item Free
+        \item unlink file, free the blocks?
+        \item Bitmap: bit for every data block
+    \end{itemize}
     \begin{quote}
-        You also need to figure out how to manage free sectors. You can use a simple bit-map scheme discussed in class
+        "You also need to figure out how to manage free sectors. You can use a simple bit-map scheme discussed in class"
     \end{quote}
 
     \subsection{Reading and writing blocks}
