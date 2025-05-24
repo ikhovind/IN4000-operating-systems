@@ -71,6 +71,15 @@
     \subsubsection{fs\_write} 
 
     \subsection{Disk Layout}
+
+    Most of my description of the disk layout is based on my
+    understanding of the following drawing from the project
+    presentation, which is not the only way to do it:
+    \begin{figure}[H]
+        \centering
+        \includegraphics[scale=0.5]{DesignResources/layout.png}
+        \caption{Layout from project presentation}
+    \end{figure}
     \subsubsection{Boot block}
     The boot block is the first block of the disk partition.
     It is placed at the beginning of a partition by the
@@ -111,6 +120,30 @@
     \end{lstlisting}
     \caption{C struct for the superblock as stored in memory}
     \end{figure}
+
+    When initializing the filesystem, we start by creating a superblock.
+    The superblock contains metadata about the rest of the file system,
+    as seen in the code snippets above. 
+
+    The number of inodes is given
+    by \texttt{INODE\_TABLE\_ENTRIES} which is set to 20 by default. 
+
+    With the maximum size of a file being 4K, we can have a maximum
+    of 8 direct pointers to data blocks in an inode. This means that
+    the number of data blocks will be set to the maximum number of
+    data blocks, which will be:
+    \[8 * \texttt{INODE\_TABLE\_ENTRIES} = 8 * 20 = 160\]
+    (? Or the number os *used* data blocks?)
+
+    \texttt{max\_filesize} is set to 8 blocks.
+
+    For the superblock stored in memory, the inode and data block
+    bitmap pointers are set to point to the arrays defined in \texttt{fs.c}.
+    These are \texttt{inode\_bmap[BITMAP\_ENTRIES]} and \texttt{dblk\_bmap[BITMAP\_ENTRIES]}.
+
+    TODO - how are these bitmaps actually used? 256 entries in the inode bitmap?
+
+    The superblock will occupy a single block, immediately succeeding the kernel.
 
     \subsubsection{i-nodes}
 
@@ -153,39 +186,30 @@
     It stores the attributes and disk block locations of the
     object's data.
 
+    The inodes occupy the blocks immediately
+    following the superblock. The number of inodes is defined
+    by \texttt{INODE\_TABLE\_ENTRIES} in \texttt{fs.c}, which is set to 20 by default (?????).
+    This means that there will be 20 inodes each occupying a single block.
+
     For directories:
         "Their data blocks will contain a list of filenames and respective i-node numbers"
     Root inode points to root directory
     This will contain list of filenames and their inodes in the root directory
+    Files must be allowed to be at least 4K
+    at least 8 direct pointers to disk blocks if blocksize is 512b.
     
+    How do we decide on the size of each entry for a directory? 2 bytes for the inode number,
+    and then "x" number of bytes for the filename. How to decide on the max size of a filename
+    % TODO - continue here
 
-
-        I-node block: contains all the i-nodes in the FS
-        \begin{itemize}
-            \item both used and unused
-            \item consider how many sectors it should occupy
-        \end{itemize}
-    \begin{quote}
-        Your i-node can implement a greatly simplified i-node 
-        structure instead of using 13 pointers like in Unix 
-        file systems. Your i-node can simply have 6 pointers 
-        (all direct pointers). You don't have to implement indirect pointers.
-    \end{quote}
-    \subsubsection{Data blocks}
     \subsubsection{Allocation Bitmap}
+    I don't really know what happens here? Maybe the inode\_bmap and dblk\_bmap from the superblock kept
+    in memory is written to disk here? Would maybe make sense since they are each 256 bytes long so
+    they could together occupy a single block. If so - in what cases are they written do disk, and
+    when are they read from disk? We don't ever have to switch out the memory superblock? Maybe we
+    have to do it when shutting down the system???
 
-    Keeps track of free / used data blocks
-    \begin{itemize}
-        \item Allocate new block
-        \item create new file
-        \item append to end of file
-        \item Free
-        \item unlink file, free the blocks?
-        \item Bitmap: bit for every data block
-    \end{itemize}
-    \begin{quote}
-        "You also need to figure out how to manage free sectors. You can use a simple bit-map scheme discussed in class"
-    \end{quote}
+    \subsubsection{Data blocks}
 
     \subsection{Reading and writing blocks}
     \subsubsection{\texttt{block\_init()}}
