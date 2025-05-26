@@ -42,7 +42,11 @@ void block_destruct(void)
  */
 int block_read(int block_num, void *address)
 {
-    return -1;
+    int rc = scsi_read(block_num, 1, address);
+    if (rc < 0) {
+        return -1; // Error reading block
+    }
+    return 0; // Success
 }
 
 /*
@@ -52,7 +56,11 @@ int block_read(int block_num, void *address)
  */
 int block_write(int block_num, void *address)
 {
-    return -1;
+    int rc = scsi_write(block_num, 1, address);
+    if (rc < 0) {
+        return -1; // Error writing block
+    }
+    return 0; // Success
 }
 
 /*

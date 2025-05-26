@@ -249,10 +249,16 @@
     \subsubsection{Data blocks}
 
     \subsection{Reading and writing blocks}
-    \subsubsection{\texttt{block\_init()}}
-    \subsubsection{\texttt{block\_destruct()}}
     \subsubsection{\texttt{block\_read()}}
+    This helper function is a simple wrapper for the scsi\_read function. 
+    It will look like this:
+    \begin{figure}[H]
+        \includegraphics{block_read.png}
+        \centering
+        \caption{Implementation block\_read}
+    \end{figure}
     \subsubsection{\texttt{block\_write()}}
+    Block write works exactly the same as mentioned above. 
 
 \end{document}
 
