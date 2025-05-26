@@ -124,24 +124,27 @@
     When initializing the filesystem, we start by creating a superblock.
     The superblock contains metadata about the rest of the file system,
     as seen in the code snippets above. 
+    The superblock is placed at os\_size+2, which is the first empty 
+    block on disk. 
 
-    The number of inodes is given
-    by \texttt{INODE\_TABLE\_ENTRIES} which is set to 20 by default. 
+    The number of indodes in this filesystem will be set to 256.
+    This is an arbitrary value, that will limit the total amount
+    of files this system can track. 
 
     With the maximum size of a file being 4K, we can have a maximum
     of 8 direct pointers to data blocks in an inode. This means that
     the number of data blocks will be set to the maximum number of
     data blocks, which will be:
-    \[8 * \texttt{INODE\_TABLE\_ENTRIES} = 8 * 20 = 160\]
-    (? Or the number os *used* data blocks?)
+    \[8 * 256 = 2048\]
+
+    The root inode is the first inode in the first block after the superblock.
+    Therefore this value will be set to os\_size+3.
 
     \texttt{max\_filesize} is set to 8 blocks.
 
     For the superblock stored in memory, the inode and data block
     bitmap pointers are set to point to the arrays defined in \texttt{fs.c}.
     These are \texttt{inode\_bmap[BITMAP\_ENTRIES]} and \texttt{dblk\_bmap[BITMAP\_ENTRIES]}.
-
-    TODO - how are these bitmaps actually used? 256 entries in the inode bitmap?
 
     The superblock will occupy a single block, immediately succeeding the kernel.
 
