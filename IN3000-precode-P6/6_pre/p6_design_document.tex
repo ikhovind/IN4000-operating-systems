@@ -64,6 +64,7 @@
     \subsubsection{fs\_mkdir} 
     \subsubsection{fs\_mkfs} 
     \subsubsection{fs\_open} 
+    When a process opens a file, it will invoke the \texttt{fs\_open} system call.
     \subsubsection{fs\_read} 
     \subsubsection{fs\_rmdir} 
     \subsubsection{fs\_stat}
@@ -190,20 +191,52 @@
     object's data.
 
     The inodes occupy the blocks immediately
-    following the superblock. The number of inodes is defined
-    by \texttt{INODE\_TABLE\_ENTRIES} in \texttt{fs.c}, which is set to 20 by default (?????).
-    This means that there will be 20 inodes each occupying a single block.
+    following the superblock. The number of inodes for our solution will
+    be defined at compile time. Here we have chosen a somewhat arbitrary
+    value of 256, allowing us to have 256 files and directories in the filessystem.
+    With each \texttt{disk\_inode} being 24 bytes. In order to store
+    256 indodes we will therefore allocate \(256 \cdot 24 = 6144\) bytes, which is \(\frac{6144}{512} = 12\) blocks.
 
-    For directories:
-        "Their data blocks will contain a list of filenames and respective i-node numbers"
-    Root inode points to root directory
-    This will contain list of filenames and their inodes in the root directory
-    Files must be allowed to be at least 4K
-    at least 8 direct pointers to disk blocks if blocksize is 512b.
+    The direct pointers in the inode point to up to 8 data blocks which the file consists of.
+
+    \paragraph{Inodes kept in memory}\mbox{}\\
+    Each process will keep the inodes of the files it currently has open
+    in memory. This is done by the \texttt{filedes} array in the process
+    pcb. Each process can have a maximum of 10 open files, and will
+    interact with the file system through the system calls defined in
+    \texttt{fs.c}. These system calls will be responsible for
+    handling which inodes are kept in memory, adding new inodes
+    when \texttt{fs\_open} is invoked and removing inodes when
+    \texttt{fs\_close} is invoked.
+
+    The pcb also keeps track of the current working directory,
+    which is modified by the \texttt{fs\_chdir} system call.
     
-    How do we decide on the size of each entry for a directory? 2 bytes for the inode number,
-    and then "x" number of bytes for the filename. How to decide on the max size of a filename
-    % TODO - continue here
+    
+    \subsubsection{Directories}
+    Directories are a special type of file, where the file contents
+    consist of a struct containing the inode number and the filename.
+    
+    With 8 direct pointers, each to a data block of 512 bytes, we can
+    keep 4K of data in a directory. Each entry in a directory is defined
+    by the following struct:
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+    /* A directory entry */
+    struct dirent {
+        inode_t inode;
+        char name[MAX_FILENAME_LEN];
+    };
+    \end{lstlisting}
+    \caption{C struct for a directory entry}
+    \end{figure}
+
+    The \texttt{inode\_t} type is defined as a integer and \texttt{MAX\_FILENAME\_LEN} is defined as 20.
+    This means that the size of a directory entry is 22 bytes. Each directory can therefore contain
+    \[\lfloor\frac{4096}{22}\rfloor = 186\] entries. Two of these entries will be reserved for the
+    current directory (.) and the parent directory (..), which means that we have a maximum of 184
+    entries in a directory.
 
     \subsubsection{Allocation Bitmap}
     The allocation bitmaps keep track of which inodes or datablocks are in use. The bitmap is
