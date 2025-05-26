@@ -1,0 +1,354 @@
+\documentclass{article}
+
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{shapes,shapes.geometric,arrows,fit,calc,positioning,automata,patterns,decorations, decorations, decorations.pathmorphing}
+\tikzset{elliptic state/.style={draw,ellipse}}
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage[parfill]{parskip} % New line between paragraphs, no indentation
+\usepackage[format=hang, justification=centering]{caption}% or e.g. [format=hang]
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{todonotes}
+\usepackage{graphicx}
+\usepackage[normalem]{ulem}
+\usepackage{listings}
+\usepackage{marginnote}
+\usepackage{arydshln}
+\usepackage{bytefield}
+
+\graphicspath{ {./DesignResources/} }
+
+\addtolength{\oddsidemargin}{-.400in}
+\addtolength{\evensidemargin}{-.000in}
+\addtolength{\textwidth}{0.8in}
+
+\pagestyle{fancy}
+\fancyhead[L]{IN3000/IN4000 - Group 2 - P6} % left header
+\fancyhead[R]{Candidate No. 150003 \& 155019} % right header
+\renewcommand{\headrulewidth}{0pt} % remove the horizontal line
+
+\AddToHook{cmd/section/before}{\clearpage}
+
+\newcommand\topwg[2]{%
+  \makebox[3ex][l]{\makebox[2ex][r]{\tiny{#1}}}\belowbaseline[-.3\ht\strutbox]{#2}
+}
+\pagenumbering{arabic}
+
+
+\title{IN4000/IN3000 - Spring 2025 \\
+\large Group 2 \\
+\vspace{0.5cm}
+\large P6 Design Document
+}
+\author{Candidate No. 150003 \& 155019}
+\date{\today}
+
+\begin{document}
+    \begin{titlepage}
+        \maketitle
+        \thispagestyle{empty}
+    \end{titlepage}
+
+    \section{System calls}
+    \subsection{fs\_chdir} 
+    Chdir will change the current working directory of the process.
+    This takes an argument of the name of the relative path to the new directory.
+    If the directory is not found, the associated error from \texttt{fs\_error.h} is returned.
+    Otherwise, the inode of the directory is read into the global \texttt{inode\_table} if it is not already there.
+    Then, the cwd is set to the associated index.
+
+    \subsection{fs\_close}
+    When a process closes a file, it will invoke the \texttt{fs\_close} system call.
+    This will remove the file descriptor from the process's \texttt{filedes} array
+    and set the file descriptor in the array to -1. It will also decrement
+    the open count of the inode in the global \texttt{inode\_table}.
+    If the new open count reaches 0, the inode is removed from the global
+    \texttt{inode\_table}. If the dirty flag of the inode is set, it will be written back to disk.
+
+    \subsection{fs\_init}
+    This routine checks the disk for an existing filesystem and
+    calls mkfs if there are none. 
+
+    We have added the field magic\_number to the superblock struct
+    which will be set to 0x69 on creation. 
+    When looking for an existing filesystem, this function will load block
+    ossize+2 and check for the magic number at the specified offset.
+
+    If the magic number does not fit, call mkfs.
+
+    Then, load the superblock into memory and make use of the mem\_superblock
+    struct. Set the bitmaps to the ones from disk and the dirty flag to zero.
+    The disk sector containing the bitmaps can be calculated using ossize and 
+    number of inodes. 
+
+    In addition to that the global inode table needs to be created.
+    It is an array of length of Inode\_table\_entries of type mem\_inode.
+    The first entry will be the inode for the root directory. 
+    It is the first entry at superblock.root\_inode. The open count will be 
+    set to one, so this entry persists.
+
+    \subsection{fs\_link}
+    \texttt{fs\_link} will create a new directory entry for a file, creating a new file
+    name with the same inode entry as the original file. nlinks for this inode is then
+    incremented by one.
+
+    \subsection{fs\_lseek} 
+    \texttt{fs\_lseek} will change the current position in a file. This is done by
+    incrementing the \texttt{pos} field in the \texttt{mem\_inode} struct for the
+    given file. The start of the seek is given as the \textit{whence} argument.
+
+    \subsection{fs\_mkdir} 
+    \texttt{fs\_mkdir} will create a new directory with the given name, relative to
+    the current working directory. If no available entry can be found, an error is returned.
+    \subsection{fs\_mkfs} 
+    If there is no recognizable filesystem on disk a superblock is created as
+    described in 2.2.2. 
+
+    Then come the inodes. They occupy the next blocks as described in 2.2.3.
+    The root inode is the very first inode. Its type is a directory and has
+    zero links and does not directly point to anything. 
+
+    The next block will be filled by two bitmaps. 
+    The first one is the inode bitmap, which needs to be modified. It can map 2048
+    inodes but our filesystem only uses 256. Therefore the 2048-256=1792 least 
+    significant bits need to be set to one (taken). 
+    The most significant bit also needs to be set to one because that is the space
+    in which the root inode resides.
+    
+    There is nothing special that needs to be done to the datablocks. It is only
+    important to make sure that the bitmap is fully empty after creation.
+
+    \subsection{fs\_open} 
+    When a process opens a file, it will invoke the \texttt{fs\_open} system call.
+    This system call will take the filename and mode as arguments. The file name
+    will be read relative to the current working directory of the process. The
+    pointers to the current working directory's data blocks are found in the
+    global \texttt{inode\_table}. These blocks are read from disk before being
+    searched for the file name.
+
+    If
+    the data blocks of the current directory does not contain a matching filename, the
+    associated error from \texttt{fs\_error.h} is returned.
+
+    If the associated file name is found, the inode index is read from the directory
+    entry, and if the inode is not already in the global \texttt{inode\_table}, it is
+    read from disk and added to the table.
+
+    Finally, the index of the inode in the global \texttt{inode\_table} is added to the
+    process' \texttt{filedes} array, at the first location with a value of -1.
+
+    \subsection{fs\_read} 
+    \texttt{fs\_read} will read a requested amount of bytes from a file into a buffer.
+    The file has to be open.
+    \subsection{fs\_rmdir} 
+    \texttt{fs\_rmdir} will remove a directory if it is empty. If not it will return an error.
+    It will check if the directory is empty by reading the directory's data blocks, checking
+    for any entries other than the current directory (.) and the parent directory (..).
+
+    When removing, the bits in the data block bitmap, mapping the entry of the directory to
+    be removed, are set to 0. This means that the inode of the cwd has to be set as dirty.
+
+    \subsection{fs\_stat}
+    \texttt{fs\_stat} will write the available metadata of a file to a given buffer.
+    This will include the type, the size and the number of links to the file.
+
+    \subsection{fs\_unlink} 
+    \texttt{fs\_unlink} will remove decrement nlinks for the inode of a given file.
+    If the nlinks reaches 0, the inode is removed from the inode bitmap and
+    the associated data blocks are also set to 0 in the data block bitmap.
+
+    \subsection{fs\_write} 
+    \texttt{fs\_write} will write a given number of bytes from a given
+    buffer to a file descriptor.
+
+    \section{Disk Layout}
+    The disk layout can be described with the following structure,
+    as shown in the project presentation:
+    \begin{figure}[H]
+        \centering
+        \includegraphics[scale=0.5]{DesignResources/layout.png}
+        \caption{Layout from project presentation}
+    \end{figure}
+    \subsection{Boot block}
+    The boot block is the first block of the disk partition.
+    It is placed at the beginning of a partition by the
+    createimage utility. After this 512 byte block, the
+    kernel immediately follows. This kernel occupies \texttt{os\_size}
+    blocks as given in \texttt{block.c}.
+
+    \subsection{super block}
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+        typedef short blknum_t; /* type for disk block number */
+
+        struct disk_superblock {
+            short ninodes;          /* number of index nodes in the filesystem */
+            short ndata_blks;       /* number of data blocks */
+            blknum_t root_inode;    /* block number of inode for the root dir */
+            short max_filesize;     /* the size of the largest file */
+        };
+    \end{lstlisting}
+    \caption{C struct for the superblock as stored on disk}
+    \end{figure}
+
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+        /*
+         * The superblock as used in memory. The dirty member is true if
+         * filesystem metadata needs to be updated (happens when one of the
+         * inode bitmaps is changed).
+         */
+        struct mem_superblock {
+            struct disk_superblock d_super;
+            void *ibmap;    /* bitmap for inodes */
+            void *dbmap;    /* bitmap for data blocks */
+            char dirty;
+        };
+    \end{lstlisting}
+    \caption{C struct for the superblock as stored in memory}
+    \end{figure}
+
+    When initializing the filesystem, we start by creating a superblock.
+    The superblock contains metadata about the rest of the file system,
+    as seen in the code snippets above. 
+    The superblock is placed at os\_size+2, which is the first empty 
+    block on disk. 
+
+    The number of indodes in this filesystem will be set to 256.
+    This is an arbitrary value, that will limit the total amount
+    of files this system can track. 
+
+    With the maximum size of a file being 4K, we can have a maximum
+    of 8 direct pointers to data blocks in an inode. This means that
+    the number of data blocks will be set to the maximum number of
+    data blocks, which will be:
+    \[8 * 256 = 2048\]
+
+    The root inode is the first inode in the first block after the superblock.
+    Therefore this value will be set to os\_size+3.
+
+    \texttt{max\_filesize} is set to 8 blocks.
+
+    For the superblock stored in memory, the inode and data block
+    bitmap pointers are set to point to the arrays defined in \texttt{fs.c}.
+    These are \texttt{inode\_bmap[BITMAP\_ENTRIES]} and \texttt{dblk\_bmap[BITMAP\_ENTRIES]}.
+
+    The superblock will occupy a single block, immediately succeeding the kernel.
+
+    \subsection{i-nodes}
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+    #define INODE_NDIRECT 8 /* number of direct disk blocks in an inode */
+
+    struct disk_inode {
+        short type;     /* file type */
+        int size;       /* file size in bytes */
+        short nlinks;   /* number of directory entries referring to this file */
+        /* pointers to the first NDIRECT blocks */
+        blknum_t direct[INODE_NDIRECT];
+    /*      blknum_t indirect; /\* The rest of the blocks *\/ */
+    };
+
+    /*
+     * Index node as used in memory; contains everything that is stored on
+     * disk as well as:
+     * open_count: The number of opens done on this file.
+     * inode_num: its inode_number.
+     * dirty: True if the inode needs to be updated on disk.
+     * pos: The current read/write position (if we implement fork(), then
+     * we can't have this field here anymore).
+     */
+
+    struct mem_inode {
+        struct disk_inode d_inode;
+        short open_count;
+        int pos;
+        inode_t inode_num;
+        char dirty;
+    };
+
+    \end{lstlisting}
+    \caption{C struct for the inodes}
+    \end{figure}
+    An i-node is a data structure on a filesystem that stores
+    information about a file or a directory.
+    It stores the attributes and disk block locations of the
+    object's data.
+
+    The inodes occupy the blocks immediately
+    following the superblock. The number of inodes for our solution will
+    be defined at compile time. Here we have chosen a somewhat arbitrary
+    value of 256, allowing us to have 256 files and directories in the filessystem.
+    With each \texttt{disk\_inode} being 24 bytes. In order to store
+    256 indodes we will therefore allocate \(256 \cdot 24 = 6144\) bytes, which is \(\frac{6144}{512} = 12\) blocks.
+
+    The direct pointers in the inode point to up to 8 data blocks which the file consists of.
+
+    \subsection{Inodes kept in memory}
+    Each process will keep the inodes of the files it currently has open
+    in memory. This is done by the \texttt{filedes} array in the process
+    pcb. Each process can have a maximum of 10 open files, and will
+    interact with the file system through the system calls defined in
+    \texttt{fs.c}. These system calls will be responsible for
+    handling which inodes are kept in memory, adding new inodes
+    when \texttt{fs\_open} is invoked and removing inodes when
+    \texttt{fs\_close} is invoked.
+
+    The pcb also keeps track of the current working directory,
+    which is modified by the \texttt{fs\_chdir} system call.
+    
+    
+    \subsection{Directories}
+    Directories are a special type of file, where the file contents
+    consist of a struct containing the inode number and the filename.
+    
+    With 8 direct pointers, each to a data block of 512 bytes, we can
+    keep 4K of data in a directory. Each entry in a directory is defined
+    by the following struct:
+
+    \begin{figure}[H]
+    \begin{lstlisting}[language=C]
+    /* A directory entry */
+    struct dirent {
+        inode_t inode;
+        char name[MAX_FILENAME_LEN];
+    };
+    \end{lstlisting}
+    \caption{C struct for a directory entry}
+    \end{figure}
+
+    The \texttt{inode\_t} type is defined as a integer and \texttt{MAX\_FILENAME\_LEN} is defined as 20.
+    This means that the size of a directory entry is 22 bytes. Each directory can therefore contain
+    \[\lfloor\frac{4096}{22}\rfloor = 186\] entries. Two of these entries will be reserved for the
+    current directory (.) and the parent directory (..), which means that we have a maximum of 184
+    entries in a directory.
+
+    \subsection{Allocation Bitmap}
+    The allocation bitmaps keep track of which inodes or datablocks are in use. The bitmap is
+    kept in memory during operation and written back to its reserved block on disk on shutdown.
+    \textit{ossize + 3 + sizeof(disk\_inode)*256 / blocksize + 1} is said block.
+
+    Note that on initialisation the bitmap for the inodes has to be artificially filled.
+    The bitmap maps to 2048 nodes but only 256 are in use. 
+
+    \section{Reading and writing blocks}
+    \subsection{\texttt{block\_read()}}
+    This helper function is a simple wrapper for the scsi\_read function. 
+    It will look like this:
+    \begin{figure}[H]
+        \includegraphics{block_read.png}
+        \centering
+        \caption{Implementation block\_read}
+    \end{figure}
+    \subsection{\texttt{block\_write()}}
+    Block write works exactly the same as mentioned above. 
+
+\end{document}
+

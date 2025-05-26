@@ -30,6 +30,7 @@ struct disk_superblock {
     short ndata_blks;       /* number of data blocks */
     blknum_t root_inode;    /* block number of inode for the root dir */
     short max_filesize;     /* the size of the largest file */
+    char magic_number; /* magic number to identify the filesystem */
 };
 
 #define SUPERBLK_SIZE 1
