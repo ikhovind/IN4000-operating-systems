@@ -206,11 +206,12 @@
     % TODO - continue here
 
     \subsubsection{Allocation Bitmap}
-    I don't really know what happens here? Maybe the inode\_bmap and dblk\_bmap from the superblock kept
-    in memory is written to disk here? Would maybe make sense since they are each 256 bytes long so
-    they could together occupy a single block. If so - in what cases are they written do disk, and
-    when are they read from disk? We don't ever have to switch out the memory superblock? Maybe we
-    have to do it when shutting down the system???
+    The allocation bitmaps keep track of which inodes or datablocks are in use. The bitmap is
+    kept in memory during operation and written back to its reserved block on disk on shutdown.
+    \textit{ossize + 3 + sizeof(disk\_inode)*256 / blocksize + 1} is said block.
+
+    Note that on initialisation the bitmap for the inodes has to be artificially filled.
+    The bitmap maps to 2048 nodes but only 256 are in use. 
 
     \subsubsection{Data blocks}
 
