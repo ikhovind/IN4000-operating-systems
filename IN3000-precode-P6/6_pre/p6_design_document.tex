@@ -87,7 +87,9 @@
 
     In addition to that the global inode table needs to be created.
     It is an array of length of Inode\_table\_entries of type mem\_inode.
-    For now, it is left empty.
+    The first entry will be the inode for the root directory. 
+    It is the first entry at superblock.root\_inode. The open count will be 
+    set to one, so this entry persists.
 
     \subsubsection{fs\_link}
     \texttt{fs\_link} will create a new directory entry for a file, creating a new file
