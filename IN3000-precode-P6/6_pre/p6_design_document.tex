@@ -71,6 +71,26 @@
     This will remove the file descriptor from the process's \texttt{filedes} array
     and set the file descriptor in the array to -1.
 
+    \subsubsection{fs\_init}
+    This routine checks the disk for an existing filesystem and
+    calls mkfs if there are none. 
+
+    We have added the field magic\_number to the superblock struct
+    which will be set to 0x69 on creation. 
+    When looking for an existing filesystem, this function will load block
+    ossize+2 and check for the magic number at the specified offset.
+
+    If the magic number does not fit, call mkfs.
+
+    Then, load the superblock into memory and make use of the mem\_superblock
+    struct. Set the bitmaps to the ones from disk and the dirty flag to zero.
+    The disk sector containing the bitmaps can be calculated using ossize and 
+    number of inodes. 
+
+    In addition to that the global inode table needs to be created.
+    It is an array of length of Inode\_table\_entries of type mem\_inode.
+    For now, it is left empty.
+
     \subsubsection{fs\_link}
     \texttt{fs\_link} will create a new directory entry for a file, creating a new file
     name with the same inode entry as the original file. nlinks for this inode is then
@@ -85,6 +105,23 @@
     \texttt{fs\_mkdir} will create a new directory with the given name, relative to
     the current working directory. If no available entry can be found, an error is returned.
     \subsubsection{fs\_mkfs} 
+    If there is no recognizable filesystem on disk a superblock is created as
+    described in 2.2.2. 
+
+    Then come the inodes. They occupy the next blocks as described in 2.2.3.
+    The root inode is the very first inode. Its type is a directory and has
+    zero links and does not directly point to anything. 
+
+    The next block will be filled by two bitmaps. 
+    The first one is the inode bitmap, which needs to be modified. It can map 2048
+    inodes but our filesystem only uses 256. Therefore the 2048-256=1792 least 
+    significant bits need to be set to one (taken). 
+    The most significant bit also needs to be set to one because that is the space
+    in which the root inode resides.
+    
+    There is nothing special that needs to be done to the datablocks. It is only
+    important to make sure that the bitmap is fully empty after creation.
+
     \subsubsection{fs\_open} 
     When a process opens a file, it will invoke the \texttt{fs\_open} system call.
     This system call will take the filename and mode as arguments. The file name
