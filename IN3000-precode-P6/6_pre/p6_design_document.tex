@@ -65,6 +65,7 @@
     Then, the cwd is set to the associated index.
 
     TODO - what happens if this has been thrown out of the inode table?
+
     \subsubsection{fs\_close}
     When a process closes a file, it will invoke the \texttt{fs\_close} system call.
     This will remove the file descriptor from the process's \texttt{filedes} array
@@ -72,11 +73,13 @@
 
     \subsubsection{fs\_link}
     \texttt{fs\_link} will create a new directory entry for a file, creating a new file
-    with the same data pointers as the original file. nlinks for the original file is
-    incremented by one. ??? But how does unlinking work then? Unlinking the new file
-    should decrement the nlinks for the original? But how do we know where this is?
+    name with the same inode entry as the original file. nlinks for this inode is then
+    incremented by one.
 
     \subsubsection{fs\_lseek} 
+    \texttt{fs\_lseek} will change the current position in a file. This is done by
+    incrementing the \texttt{pos} field in the \texttt{mem\_inode} struct for the
+    given file. The start of the seek is given as the \textit{whence} argument.
 
     \subsubsection{fs\_mkdir} 
     \texttt{fs\_mkdir} will create a new directory with the given name, relative to
@@ -113,11 +116,14 @@
     be removed, are set to 0. This means that the inode of the cwd has to be set as dirty.
 
     \subsubsection{fs\_stat}
+    \texttt{fs\_stat} will write the available metadata of a file to a given buffer.
+    This will include the type, the size and the number of links to the file.
 
     \subsubsection{fs\_unlink} 
     \texttt{fs\_unlink} will remove decrement nlinks for the inode of a given file.
     If the nlinks reaches 0, the inode is removed from the inode bitmap and
     the associated data blocks are also set to 0 in the data block bitmap.
+
     \subsubsection{fs\_write} 
     \texttt{fs\_write} will write a given number of bytes from a given
     buffer to a file descriptor.
