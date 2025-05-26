@@ -58,18 +58,69 @@
     \section{Low level design}
     \subsection{System calls}
     \subsubsection{fs\_chdir} 
-    \subsubsection{fs\_close} 
+    Chdir will change the current working directory of the process.
+    This takes an argument of the name of the relative path to the new directory.
+    If the directory is not found, the associated error from \texttt{fs\_error.h} is returned.
+    Otherwise, the inode of the directory is read into the global \texttt{inode\_table} if it is not already there.
+    Then, the cwd is set to the associated index.
+
+    TODO - what happens if this has been thrown out of the inode table?
+    \subsubsection{fs\_close}
+    When a process closes a file, it will invoke the \texttt{fs\_close} system call.
+    This will remove the file descriptor from the process's \texttt{filedes} array
+    and set the file descriptor in the array to -1.
+
     \subsubsection{fs\_link}
+    \texttt{fs\_link} will create a new directory entry for a file, creating a new file
+    with the same data pointers as the original file. nlinks for the original file is
+    incremented by one. ??? But how does unlinking work then? Unlinking the new file
+    should decrement the nlinks for the original? But how do we know where this is?
+
     \subsubsection{fs\_lseek} 
+
     \subsubsection{fs\_mkdir} 
+    \texttt{fs\_mkdir} will create a new directory with the given name, relative to
+    the current working directory. If no available entry can be found, an error is returned.
     \subsubsection{fs\_mkfs} 
     \subsubsection{fs\_open} 
     When a process opens a file, it will invoke the \texttt{fs\_open} system call.
+    This system call will take the filename and mode as arguments. The file name
+    will be read relative to the current working directory of the process. The
+    pointers to the current working directory's data blocks are found in the
+    global \texttt{inode\_table}. These blocks are read from disk before being
+    searched for the file name.
+
+    If
+    the data blocks of the current directory does not contain a matching filename, the
+    associated error from \texttt{fs\_error.h} is returned.
+
+    If the associated file name is found, the inode index is read from the directory
+    entry, and if the inode is not already in the global \texttt{inode\_table}, it is
+    read from disk and added to the table, evicting a random inode if necessary.
+
+    Finally, the index of the inode in the global \texttt{inode\_table} is added to the
+    process' \texttt{filedes} array, at the first location with a value of -1.
+
     \subsubsection{fs\_read} 
+    \texttt{fs\_read} will read a requested amount of bytes from a file into a buffer.
+    The file has to be open.
     \subsubsection{fs\_rmdir} 
+    \texttt{fs\_rmdir} will remove a directory if it is empty. If not it will return an error.
+    It will check if the directory is empty by reading the directory's data blocks, checking
+    for any entries other than the current directory (.) and the parent directory (..).
+
+    When removing, the bits in the data block bitmap, mapping the entry of the directory to
+    be removed, are set to 0. This means that the inode of the cwd has to be set as dirty.
+
     \subsubsection{fs\_stat}
+
     \subsubsection{fs\_unlink} 
+    \texttt{fs\_unlink} will remove decrement nlinks for the inode of a given file.
+    If the nlinks reaches 0, the inode is removed from the inode bitmap and
+    the associated data blocks are also set to 0 in the data block bitmap.
     \subsubsection{fs\_write} 
+    \texttt{fs\_write} will write a given number of bytes from a given
+    buffer to a file descriptor.
 
     \subsection{Disk Layout}
 
