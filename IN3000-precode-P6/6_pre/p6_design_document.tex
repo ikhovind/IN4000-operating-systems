@@ -64,8 +64,6 @@
     Otherwise, the inode of the directory is read into the global \texttt{inode\_table} if it is not already there.
     Then, the cwd is set to the associated index.
 
-    TODO - what happens if this has been thrown out of the inode table?
-
     \subsubsection{fs\_close}
     When a process closes a file, it will invoke the \texttt{fs\_close} system call.
     This will remove the file descriptor from the process's \texttt{filedes} array
@@ -136,7 +134,7 @@
 
     If the associated file name is found, the inode index is read from the directory
     entry, and if the inode is not already in the global \texttt{inode\_table}, it is
-    read from disk and added to the table, evicting a random inode if necessary.
+    read from disk and added to the table.
 
     Finally, the index of the inode in the global \texttt{inode\_table} is added to the
     process' \texttt{filedes} array, at the first location with a value of -1.
@@ -339,8 +337,6 @@
 
     Note that on initialisation the bitmap for the inodes has to be artificially filled.
     The bitmap maps to 2048 nodes but only 256 are in use. 
-
-    \subsubsection{Data blocks}
 
     \subsection{Reading and writing blocks}
     \subsubsection{\texttt{block\_read()}}
