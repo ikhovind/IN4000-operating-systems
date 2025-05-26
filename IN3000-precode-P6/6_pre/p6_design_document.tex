@@ -53,23 +53,23 @@
         \thispagestyle{empty}
     \end{titlepage}
 
-    \section{High level design}
-
-    \section{Low level design}
-    \subsection{System calls}
-    \subsubsection{fs\_chdir} 
+    \section{System calls}
+    \subsection{fs\_chdir} 
     Chdir will change the current working directory of the process.
     This takes an argument of the name of the relative path to the new directory.
     If the directory is not found, the associated error from \texttt{fs\_error.h} is returned.
     Otherwise, the inode of the directory is read into the global \texttt{inode\_table} if it is not already there.
     Then, the cwd is set to the associated index.
 
-    \subsubsection{fs\_close}
+    \subsection{fs\_close}
     When a process closes a file, it will invoke the \texttt{fs\_close} system call.
     This will remove the file descriptor from the process's \texttt{filedes} array
-    and set the file descriptor in the array to -1.
+    and set the file descriptor in the array to -1. It will also decrement
+    the open count of the inode in the global \texttt{inode\_table}.
+    If the new open count reaches 0, the inode is removed from the global
+    \texttt{inode\_table}. If the dirty flag of the inode is set, it will be written back to disk.
 
-    \subsubsection{fs\_init}
+    \subsection{fs\_init}
     This routine checks the disk for an existing filesystem and
     calls mkfs if there are none. 
 
@@ -91,20 +91,20 @@
     It is the first entry at superblock.root\_inode. The open count will be 
     set to one, so this entry persists.
 
-    \subsubsection{fs\_link}
+    \subsection{fs\_link}
     \texttt{fs\_link} will create a new directory entry for a file, creating a new file
     name with the same inode entry as the original file. nlinks for this inode is then
     incremented by one.
 
-    \subsubsection{fs\_lseek} 
+    \subsection{fs\_lseek} 
     \texttt{fs\_lseek} will change the current position in a file. This is done by
     incrementing the \texttt{pos} field in the \texttt{mem\_inode} struct for the
     given file. The start of the seek is given as the \textit{whence} argument.
 
-    \subsubsection{fs\_mkdir} 
+    \subsection{fs\_mkdir} 
     \texttt{fs\_mkdir} will create a new directory with the given name, relative to
     the current working directory. If no available entry can be found, an error is returned.
-    \subsubsection{fs\_mkfs} 
+    \subsection{fs\_mkfs} 
     If there is no recognizable filesystem on disk a superblock is created as
     described in 2.2.2. 
 
@@ -122,7 +122,7 @@
     There is nothing special that needs to be done to the datablocks. It is only
     important to make sure that the bitmap is fully empty after creation.
 
-    \subsubsection{fs\_open} 
+    \subsection{fs\_open} 
     When a process opens a file, it will invoke the \texttt{fs\_open} system call.
     This system call will take the filename and mode as arguments. The file name
     will be read relative to the current working directory of the process. The
@@ -141,10 +141,10 @@
     Finally, the index of the inode in the global \texttt{inode\_table} is added to the
     process' \texttt{filedes} array, at the first location with a value of -1.
 
-    \subsubsection{fs\_read} 
+    \subsection{fs\_read} 
     \texttt{fs\_read} will read a requested amount of bytes from a file into a buffer.
     The file has to be open.
-    \subsubsection{fs\_rmdir} 
+    \subsection{fs\_rmdir} 
     \texttt{fs\_rmdir} will remove a directory if it is empty. If not it will return an error.
     It will check if the directory is empty by reading the directory's data blocks, checking
     for any entries other than the current directory (.) and the parent directory (..).
@@ -152,37 +152,35 @@
     When removing, the bits in the data block bitmap, mapping the entry of the directory to
     be removed, are set to 0. This means that the inode of the cwd has to be set as dirty.
 
-    \subsubsection{fs\_stat}
+    \subsection{fs\_stat}
     \texttt{fs\_stat} will write the available metadata of a file to a given buffer.
     This will include the type, the size and the number of links to the file.
 
-    \subsubsection{fs\_unlink} 
+    \subsection{fs\_unlink} 
     \texttt{fs\_unlink} will remove decrement nlinks for the inode of a given file.
     If the nlinks reaches 0, the inode is removed from the inode bitmap and
     the associated data blocks are also set to 0 in the data block bitmap.
 
-    \subsubsection{fs\_write} 
+    \subsection{fs\_write} 
     \texttt{fs\_write} will write a given number of bytes from a given
     buffer to a file descriptor.
 
-    \subsection{Disk Layout}
-
-    Most of my description of the disk layout is based on my
-    understanding of the following drawing from the project
-    presentation, which is not the only way to do it:
+    \section{Disk Layout}
+    The disk layout can be described with the following structure,
+    as shown in the project presentation:
     \begin{figure}[H]
         \centering
         \includegraphics[scale=0.5]{DesignResources/layout.png}
         \caption{Layout from project presentation}
     \end{figure}
-    \subsubsection{Boot block}
+    \subsection{Boot block}
     The boot block is the first block of the disk partition.
     It is placed at the beginning of a partition by the
     createimage utility. After this 512 byte block, the
     kernel immediately follows. This kernel occupies \texttt{os\_size}
     blocks as given in \texttt{block.c}.
 
-    \subsubsection{super block}
+    \subsection{super block}
 
     \begin{figure}[H]
     \begin{lstlisting}[language=C]
@@ -243,7 +241,7 @@
 
     The superblock will occupy a single block, immediately succeeding the kernel.
 
-    \subsubsection{i-nodes}
+    \subsection{i-nodes}
 
     \begin{figure}[H]
     \begin{lstlisting}[language=C]
@@ -293,7 +291,7 @@
 
     The direct pointers in the inode point to up to 8 data blocks which the file consists of.
 
-    \paragraph{Inodes kept in memory}\mbox{}\\
+    \subsection{Inodes kept in memory}
     Each process will keep the inodes of the files it currently has open
     in memory. This is done by the \texttt{filedes} array in the process
     pcb. Each process can have a maximum of 10 open files, and will
@@ -307,7 +305,7 @@
     which is modified by the \texttt{fs\_chdir} system call.
     
     
-    \subsubsection{Directories}
+    \subsection{Directories}
     Directories are a special type of file, where the file contents
     consist of a struct containing the inode number and the filename.
     
@@ -332,7 +330,7 @@
     current directory (.) and the parent directory (..), which means that we have a maximum of 184
     entries in a directory.
 
-    \subsubsection{Allocation Bitmap}
+    \subsection{Allocation Bitmap}
     The allocation bitmaps keep track of which inodes or datablocks are in use. The bitmap is
     kept in memory during operation and written back to its reserved block on disk on shutdown.
     \textit{ossize + 3 + sizeof(disk\_inode)*256 / blocksize + 1} is said block.
@@ -340,8 +338,8 @@
     Note that on initialisation the bitmap for the inodes has to be artificially filled.
     The bitmap maps to 2048 nodes but only 256 are in use. 
 
-    \subsection{Reading and writing blocks}
-    \subsubsection{\texttt{block\_read()}}
+    \section{Reading and writing blocks}
+    \subsection{\texttt{block\_read()}}
     This helper function is a simple wrapper for the scsi\_read function. 
     It will look like this:
     \begin{figure}[H]
@@ -349,7 +347,7 @@
         \centering
         \caption{Implementation block\_read}
     \end{figure}
-    \subsubsection{\texttt{block\_write()}}
+    \subsection{\texttt{block\_write()}}
     Block write works exactly the same as mentioned above. 
 
 \end{document}
