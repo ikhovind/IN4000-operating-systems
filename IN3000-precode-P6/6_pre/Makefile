@@ -29,7 +29,7 @@ KERNEL = kernel.o
 COMMON = util.o print.o
 # Processes to create
 PROCESSES = shell.o process1.o process2.o process3.o \
-				 process4.o
+				 process4.o processFS.o
 
 # USB subsystem
 USB = usb/pci.o usb/uhci_pci.o usb/uhci.o usb/ehci_pci.o usb/usb_hub.o \
@@ -111,6 +111,9 @@ process3: proc_start.o process3.o $(PROCOBJ)
 	$(LD) $(LDOPTS) -Tprocess_link.ld -o $@ $^
 
 process4: proc_start.o process4.o $(PROCOBJ)
+	$(LD) $(LDOPTS) -Tprocess_link.ld -o $@ $^
+
+processFS: proc_start.o processFS.o $(PROCOBJ)
 	$(LD) $(LDOPTS) -Tprocess_link.ld -o $@ $^
 
 shell: proc_start.o shell.o $(PROCOBJ)
