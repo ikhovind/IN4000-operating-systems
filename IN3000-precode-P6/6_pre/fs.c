@@ -57,6 +57,61 @@ void fs_init(void)
  */
 void fs_mkfs(void)
 {
+    // Buffer for writing to disk
+    char buf[BLOCK_SIZE] = {0};
+
+    /*
+     * Create disk superblock and write disk.
+     */
+    struct disk_superblock d_super;
+
+    d_super.ninodes = N_INODES;
+    d_super.ndata_blks = sizeof(char) * BITMAP_ENTRIES;
+    d_super.root_inode = os_size + SUPERBLK_SIZE + 2;
+    d_super.max_filesize = 8;
+    d_super.magic_number = 0x69; // Magic number for identification
+
+    memset(buf, 0, sizeof(buf));
+    memcpy(buf, &d_super, sizeof(struct disk_superblock));
+    ASSERT2(block_write(os_size+2, buf) == 0, "Failed to write superblock to disk during mkfs");
+
+    /*
+     * Set up root inode on disk. Will be 
+     */
+    struct disk_inode root_inode;
+    root_inode.type = INTYPE_DIR;;
+    root_inode.size = 0; // Initially empty
+    root_inode.nlinks = 1; // Root directory needs one link
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        root_inode.direct[i] = 0;
+    }
+
+    memset(buf, 0, sizeof(buf));
+    memcpy(buf, &root_inode, sizeof(struct disk_inode));
+    ASSERT2(block_write(d_super.root_inode, buf) == 0, "Failed to write root inode to disk during mkfs");
+
+    /*
+     * Initialize the inode and data block bitmaps.
+     */
+    char local_inode_bmap[BITMAP_ENTRIES];
+    char local_dblk_bmap[BITMAP_ENTRIES];
+    // Initialize the inode bitmap
+    local_inode_bmap[0] = 0x01; // Mark inode 0 as used (root inode)
+    for (int i = 1; i < N_INODES; i++) {
+        local_inode_bmap[i] = 0x00; // Mark all other inodes as free
+    }
+    for (int i = N_INODES; i < BITMAP_ENTRIES; i++) {
+        local_inode_bmap[i] = 0xff; // Mark remaining entries as used
+    }
+    // Initialize the data block bitmap
+    for (int i = 0; i < BITMAP_ENTRIES; i++) {
+        local_dblk_bmap[i] = 0x00; // Mark all data blocks as free
+    }
+
+    memset(buf, 0, sizeof(buf));
+    memcpy(buf, local_inode_bmap, sizeof(local_inode_bmap));
+    memcpy(buf[BITMAP_ENTRIES], local_dblk_bmap, sizeof(local_dblk_bmap)); // 2nd half
+    ASSERT2(block_write(os_size+SUPERBLK_SIZE+INODE_BLK_SIZE+2, buf) == 0, "Failed to write bitmaps to disk during mkfs");
 }
 
 int fs_open(const char *filename, int mode)

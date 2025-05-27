@@ -30,7 +30,8 @@ struct disk_inode {
 /*      blknum_t indirect; /\* The rest of the blocks *\/ */
 };
 
-#define INODE_BLK_SIZE 1
+#define N_INODES 256
+#define INODE_BLK_SIZE ((sizeof(struct disk_inode) * N_INODES + BLOCK_SIZE - 1) / BLOCK_SIZE)
 
 /*
  * Index node as used in memory; contains everything that is stored on
