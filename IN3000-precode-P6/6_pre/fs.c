@@ -19,9 +19,13 @@
 
 #define INODE_TABLE_ENTRIES 20
 
+#define N_INODES 256
+
 
 static char inode_bmap[BITMAP_ENTRIES];
 static char dblk_bmap[BITMAP_ENTRIES];
+static struct mem_superblock m_super;
+static struct mem_inode inode_table[INODE_TABLE_ENTRIES];
 
 static int get_free_entry(unsigned char *bitmap);
 static int free_bitmap_entry(int entry, unsigned char *bitmap);
