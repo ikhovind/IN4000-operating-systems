@@ -19,8 +19,6 @@
 
 #define INODE_TABLE_ENTRIES 20
 
-#define N_INODES 256
-
 
 static char inode_bmap[BITMAP_ENTRIES];
 static char dblk_bmap[BITMAP_ENTRIES];
@@ -44,13 +42,57 @@ static blknum_t idx2blk(int index);
  */
 void fs_init(void)
 {
-
     block_init();
+    
+    char buf[BLOCK_SIZE] = {0};
+    /*
+     * Look for magic number on disk.
+     * Make new FS otherwise.
+     */
+    ASSERT2(block_read(os_size+2, buf) == 0, "Failed to read superblock from disk during init");
+    memcpy(&m_super.d_super, buf, sizeof(struct disk_superblock));
+    if (m_super.d_super.magic_number != 0x69) {
+        // No valid filesystem found
+        fs_mkfs();
+        // Re-read the superblock after creating a new filesystem
+        ASSERT2(block_read(os_size+2, buf) == 0, "Failed to re-read superblock after mkfs");
+        memcpy(&m_super.d_super, buf, sizeof(struct disk_superblock));
+        ASSERT2(m_super.d_super.magic_number == 0x69, "Superblock magic number mismatch after mkfs");
+    }
 
+    /*
+     * Prepare memory superblock and bitmaps.
+     */
+    m_super.dbmap = &dblk_bmap[0];
+    m_super.ibmap = &inode_bmap[0];
+    m_super.dirty = 0;
+
+    // Read bitmaps from disk
+    ASSERT2(block_read(os_size + SUPERBLK_SIZE + INODE_BLK_SIZE + 2, buf) == 0, "Failed to read bitmaps from disk during init");
+    memcpy(m_super.ibmap, buf, sizeof(m_super.ibmap));
+    memcpy(m_super.dbmap, &buf[BITMAP_ENTRIES], sizeof(m_super.dbmap));
+
+    /*
+     * Initialize the global inode table.
+     * Load the root inode to the first entry.
+     */
+    for (int i = 0; i < INODE_TABLE_ENTRIES; i++) {
+        inode_table[i].open_count = 0;
+        inode_table[i].pos = 0;
+        inode_table[i].dirty = 0;
+        inode_table[i].inode_num = -1; // unused
+    }
+    struct disk_inode root_inode;
+    ASSERT2(block_read(m_super.d_super.root_inode, buf) == 0, "Failed to read root inode from disk during init");
+    memcpy(&root_inode, buf, sizeof(struct disk_inode));
+    inode_table[0].d_inode = root_inode;
+    inode_table[0].inode_num = 0; // root inode number
+    inode_table[0].open_count = 1; // root inode is always open
 }
 
 /*
  * Make a new file system.
+ * File system still needs to be initialized properly.
  *
  * The kernel_size is passed to _start(..) in kernel.c by
  * the bootloader.
@@ -80,8 +122,8 @@ void fs_mkfs(void)
      */
     struct disk_inode root_inode;
     root_inode.type = INTYPE_DIR;;
-    root_inode.size = 0; // Initially empty
-    root_inode.nlinks = 1; // Root directory needs one link
+    root_inode.size = 0;
+    root_inode.nlinks = 0;
     for (int i = 0; i < INODE_NDIRECT; i++) {
         root_inode.direct[i] = 0;
     }
