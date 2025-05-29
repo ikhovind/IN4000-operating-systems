@@ -253,7 +253,57 @@ int fs_link(char *linkname, char *filename)
 
 int fs_unlink(char *linkname)
 {
-    return -1;
+    inode_t inode_target = name2inode(linkname);
+    if (inode_target < 0) {
+        return FSE_NOTEXIST; // No such file
+    }
+
+    // get a free entry in the data block of cwd
+    inode_t cwd_inode = current_running->cwd;
+    struct mem_inode *cwd = &inode_table[cwd_inode];
+    
+    blknum_t free_idx;
+    // algorhim to find a the free entry in the cwd inode's data blocks
+    unsigned char block_offset; // offset (in number of directory entries) in the block we
+    // can place the new one
+
+    // TODO - how do we find the above values
+
+    // +1 for null terminator, -1 since the first char is included in sizeof
+    int data_size = sizeof(struct dirent) + strlen(linkname);
+    int zero_buffer[MAX_FILENAME_LEN + sizeof(struct dirent)] = {0}; // buffer to write zeroes
+
+    // TODO - if we change how the bitmap works, we don't need to overwrite it
+    // Write the new entry to the free block
+    int modify_res =  block_modify(free_idx, block_offset * sizeof(struct dirent), &zero_buffer, data_size);
+
+    if (modify_res < 0) {
+        return FSE_ADDDIR; // Could not remove link
+    }
+
+    // increment target inode's nlinks
+    inode_table[inode_target].d_inode.nlinks--;
+    // TODO - mark the block as free in the bitmap(?) even if nlinks > 0.
+    // We could still have emptied the entire block
+    // Need to decide on layout of bitmap first
+
+    if (inode_table[inode_target].d_inode.nlinks == 0) {
+        // If nlinks is zero, we can free the inode and its data blocks
+        // Free the inode entry in the inode bitmap
+        if (free_bitmap_entry(inode_target, m_super.ibmap) < 0) {
+            return FSE_BITMAP; // Bitmap error
+        }
+        // Free the data blocks used by this inode
+        for (int i = 0; i < INODE_NDIRECT; i++) {
+            if (inode_table[inode_target].d_inode.direct[i] != 0) {
+                if (free_bitmap_entry(inode_table[inode_target].d_inode.direct[i], m_super.dbmap) < 0) {
+                    return FSE_BITMAP; // Bitmap error
+                }
+            }
+        }
+    }
+    
+    return 1;
 }
 
 
