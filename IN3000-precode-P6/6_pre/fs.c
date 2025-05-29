@@ -109,7 +109,7 @@ void fs_mkfs(void)
 
     d_super.ninodes = N_INODES;
     d_super.ndata_blks = sizeof(char) * BITMAP_ENTRIES;
-    d_super.root_inode = os_size + SUPERBLK_SIZE + 2;
+    d_super.root_inode = os_size + SUPERBLK_SIZE + 2; // Dirent is placed in first data block
     d_super.max_filesize = 8;
     d_super.magic_number = 0x69; // Magic number for identification
 
@@ -118,7 +118,7 @@ void fs_mkfs(void)
     ASSERT2(block_write(os_size+2, buf) == 0, "Failed to write superblock to disk during mkfs");
 
     /*
-     * Set up root inode on disk. Will be 
+     * Set up root inode on disk. 
      */
     struct disk_inode root_inode;
     root_inode.type = INTYPE_DIR;;
@@ -127,10 +127,21 @@ void fs_mkfs(void)
     for (int i = 0; i < INODE_NDIRECT; i++) {
         root_inode.direct[i] = 0;
     }
+    struct dirent root_dirent = {
+        .inode = 0,
+        .name = "/"
+    };
 
+    // Write root inode in inode block
     memset(buf, 0, sizeof(buf));
     memcpy(buf, &root_inode, sizeof(struct disk_inode));
     ASSERT2(block_write(d_super.root_inode, buf) == 0, "Failed to write root inode to disk during mkfs");
+
+    // Write root directory entry in the first data block
+    memset(buf, 0, sizeof(buf));
+    memcpy(buf, &root_dirent, sizeof(struct dirent));
+    ASSERT2(block_write(os_size + SUPERBLK_SIZE + INODE_BLK_SIZE + 3, buf) == 0, "Failed to write root directory entry to disk during mkfs");
+
 
     /*
      * Initialize the inode and data block bitmaps.
