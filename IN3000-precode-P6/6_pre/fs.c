@@ -309,7 +309,17 @@ int fs_unlink(char *linkname)
 
 int fs_stat(int fd, char *buffer)
 {
-    return -1;
+    // TODO - is fd the same as the index into the inode_table?
+    struct mem_inode desired_indode = inode_table[fd];
+
+    buffer[0] = desired_indode.d_inode.type;
+    // Where fs_stat is used they expect 'refs' to be a single byte?
+    buffer[1] = desired_indode.d_inode.nlinks & 0xff;
+    buffer[2] = (desired_indode.d_inode.size >> 8) & 0xff; // size high byte
+    buffer[3] = desired_indode.d_inode.size & 0xff; // size low byte
+
+
+    return 1;
 }
 
 /*
