@@ -21,7 +21,7 @@
 
 
 static char inode_bmap[BITMAP_ENTRIES];
-static char dblk_bmap[BITMAP_ENTRIES];
+static char dblk_bmap[BITMAP_ENTRIES]; // 256 inodes, each with 8 pointers to a block, 256 * 8 blocks, each bit is one block
 static struct mem_superblock m_super;
 static struct mem_inode inode_table[INODE_TABLE_ENTRIES];
 
@@ -159,8 +159,6 @@ void fs_mkfs(void)
 int fs_open(const char *filename, int mode)
 {
     return -1;
-
-
 }
 
 int fs_close(int fd)
@@ -207,12 +205,54 @@ int fs_rmdir(char *path)
 
 int fs_link(char *linkname, char *filename)
 {
-    return -1;
+    inode_t inode_target = name2inode(filename);
+    if (inode_target < 0) {
+        return FSE_NOTEXIST; // No such file
+    }
+
+    // Check if linkname already exists
+    inode_t inode_link = name2inode(linkname);
+    if (inode_link >= 0) {
+        return FSE_EXIST; // Link already exists
+    }
+
+    // get a free entry in the data block of cwd
+    inode_t cwd_inode = current_running->cwd;
+    struct mem_inode *cwd = &inode_table[cwd_inode];
+    
+    blknum_t free_idx;
+    // algorhim to find a the free entry in the cwd inode's data blocks
+    unsigned char block_offset; // offset (in number of directory entries) in the block we
+    // can place the new one
+
+    // TODO - how do we find the above values
+
+
+    struct dirent new_entry = (struct dirent) {
+        .inode = inode_target,
+        .name = linkname[0],
+    };
+
+    // +1 for null terminator, -1 since the first char is included in sizeof
+    int data_size = sizeof(struct dirent) + strlen(linkname);
+
+    // Write the new entry to the free block
+    int modify_res =  block_modify(free_idx, block_offset * sizeof(struct dirent), &new_entry, data_size);
+
+    if (modify_res < 0) {
+        return FSE_ADDDIR; // Could not add directory entry
+    }
+
+    // increment target inode's nlinks
+    inode_table[inode_target].d_inode.nlinks++;
+    // TODO - mark the block as occupied in the bitmap(?)
+    // Need to decide on layout of bitmap first
+    
+    return 1;
 }
 
 int fs_unlink(char *linkname)
 {
-
     return -1;
 }
 
