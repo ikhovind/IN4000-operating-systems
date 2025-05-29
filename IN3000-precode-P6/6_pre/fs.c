@@ -190,7 +190,72 @@ int fs_lseek(int fd, int offset, int whence)
 
 int fs_mkdir(char *dirname)
 {
-    return -1;
+    // check if dirname is valid
+    inode_t inode_target = name2inode(dirname);
+    if (inode_target >= 0) {
+        return FSE_EXIST; // Directory already exists
+    }
+
+    // get a free entry in the data block of cwd
+    inode_t cwd_inode = current_running->cwd;
+    int free_inode_ix = get_free_entry(m_super.ibmap);
+
+    struct disk_inode root_inode;
+    root_inode.type = INTYPE_DIR;;
+    root_inode.size = 0;
+    root_inode.nlinks = 0; // this is incremented later
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        root_inode.direct[i] = 0;
+    }
+
+    char buf[BLOCK_SIZE] = {0};
+
+    // dont want actual pointer included, we will copy the pointer data later
+    for (int i = 0; i < sizeof (struct disk_inode) - sizeof(blknum_t*); i++) {
+        buf[i] = ((char *)&root_inode)[i];
+    }
+
+    // copy actual data
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        buf[i] = 0;
+    }
+
+    int new_inode_block = m_super.d_super.root_inode + free_inode_ix;
+
+    block_write(new_inode_block, buf);
+
+    // TODO - create a helper function to add a new link to a given inode?
+    // We cant use fs_link since we do not yet have a filename
+
+    // now create a new entry in the cwd inode's data blocks
+    blknum_t block_with_free_space;
+    // algorhim to find a the free entry in the cwd inode's data blocks
+    unsigned char data_block_offset; // offset (in number of directory entries) in the block we
+    // can place the new one
+
+    // TODO - how do we find the above values
+
+
+    struct dirent new_entry = (struct dirent) {
+        .inode = free_inode_ix, // TODO - is this the correct inode number?
+        .name = dirname[0],
+    };
+
+    // +1 for null terminator, -1 since the first char is included in sizeof
+    int data_size = sizeof(struct dirent) + strlen(dirname);
+
+    // Write the new entry to the free block
+    int modify_res =  block_modify(block_with_free_space, data_block_offset * sizeof(struct dirent), &new_entry, data_size);
+
+    if (modify_res < 0) {
+        return FSE_ADDDIR; // Could not add directory entry
+    }
+
+    // increment target inode's nlinks
+    inode_table[inode_target].d_inode.nlinks++;
+
+
+    return 1;
 }
 
 int fs_chdir(char *path)
