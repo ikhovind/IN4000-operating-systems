@@ -493,7 +493,7 @@ static int free_bitmap_entry(int entry, unsigned char *bitmap)
 }
 
 
-
+#define INODES_PER_BLOCK (BLOCK_SIZE / sizeof(struct disk_inode))
 /*
  * ino2blk:
  * Returns the filesystem block (block number relative to the super
@@ -501,7 +501,11 @@ static int free_bitmap_entry(int entry, unsigned char *bitmap)
  */
 static blknum_t ino2blk(inode_t ino)
 {
-    return (blknum_t)-1;
+    if (ino < 0 || ino >= N_INODES) {
+        return (blknum_t)-1; // Invalid inode number
+    }
+    return ino/INODES_PER_BLOCK + 1;
+
 }
 
 /*
