@@ -515,7 +515,10 @@ static blknum_t ino2blk(inode_t ino)
  */
 static blknum_t idx2blk(int index)
 {
-    return (blknum_t)-1;
+    if (index < 0 || index >= m_super.d_super.ndata_blks) {
+        return (blknum_t)-1; // Invalid index
+    }
+    return index + SUPERBLK_SIZE + INODE_BLK_SIZE + 1; // +1 is bitmap block
 }
 
 /*
