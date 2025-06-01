@@ -174,12 +174,28 @@ int fs_open(const char *filename, int mode)
 
 int fs_close(int fd)
 {
-    return -1;
+    int idx = current_running->filedes[fd].idx;
+    struct mem_inode *inode = &inode_table[idx];
+
+    inode->open_count--;
+
+    if (inode->open_count == 0) {
+        if (inode->dirty) {
+            blknum_t inode_block = ino2blk(idx);
+            int rc = block_write(inode_block, &inode->d_inode);
+            if (rc != 0) {
+                return rc;
+            }
+        }
+    }
+
+    current_running->filedes[fd].mode = MODE_UNUSED;
+
+    return 0;
 }
 
 int fs_read(int fd, char *buffer, int size)
 {
-
     int idx = current_running->filedes[fd].idx;
     struct mem_inode *inode = &inode_table[idx];
 
@@ -372,7 +388,17 @@ int fs_mkdir(char *dirname)
 
 int fs_chdir(char *path)
 {
-    return -1;
+    // TODO
+    // this assumes that name2inode
+    // scans the current working directory for the name
+    // TODO - this assumes name2inode loads it into memory
+    inode_t new_dir = name2inode(path);
+    if (new_dir < 0) {
+        // return whatever error code we got
+        return new_dir;
+    }
+    current_running->cwd = new_dir;
+    return 0;
 }
 
 int fs_rmdir(char *path)
