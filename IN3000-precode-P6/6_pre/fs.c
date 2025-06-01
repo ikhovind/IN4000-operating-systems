@@ -217,7 +217,34 @@ int fs_read(int fd, char *buffer, int size)
 
 int fs_write(int fd, char *buffer, int size)
 {
-    return -1;
+    struct mem_inode *inode = &inode_table[fd];
+
+    int num_blocks_to_write = size / BLOCK_SIZE + size % BLOCK_SIZE;
+
+    int remaining_size = size;
+
+    int block_counter = 0;
+    
+    while (remaining_size > 0) {
+        blknum_t curr_block = inode->d_inode.direct[block_counter++];
+        // TODO - should we instead allocate more data here? probably lol
+        if (curr_block == 0) {
+            return FSE_EOF;
+        }
+        // if we have more than one block to write, then overwrite whole block
+        if (remaining_size >= BLOCK_SIZE) {
+            block_write(curr_block, buffer);
+            buffer += BLOCK_SIZE;
+            remaining_size -= BLOCK_SIZE;
+        }
+        // if we have less than one block, then modify to not overwrite tail
+        else {
+            block_modify(curr_block, 0, buffer, remaining_size);
+            remaining_size -= remaining_size;
+        }
+    }
+
+    return 0;
 }
 
 /*
