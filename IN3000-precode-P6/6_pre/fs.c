@@ -425,7 +425,39 @@ int fs_chdir(char *path)
 
 int fs_rmdir(char *path)
 {
-    return -1;
+    inode_t inode_idx = name2inode(path);
+
+    if (inode_idx < 0) {
+        return inode_idx;
+    }
+
+    struct mem_inode inode = inode_table[inode_idx];
+
+    if (inode.d_inode.type != INTYPE_DIR) {
+        return FSE_DIRISFILE;
+    }
+
+    // TODO - do we need to check open count?
+
+    // check if any of the direct blocks are set in the data bitmap
+    // to see if the directory has any entries
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        blknum_t curr_blk = inode.d_inode.direct[i];
+        if (curr_blk >= 0 && dblk_bmap[curr_blk]) {
+            return FSE_DNOTEMPTY;
+        }
+    }
+
+    if (inode.d_inode.nlinks > 0) {
+        // TODO, can you link to a directory, could this if statement ever be the case?
+        return -1;
+    }
+
+    // set this to mark it as free in the global inode table
+    inode.open_count = 0;
+
+    // return here just in case we get an error
+    return free_bitmap_entry(inode_idx, inode_bmap);
 }
 
 int fs_link(char *linkname, char *filename)
