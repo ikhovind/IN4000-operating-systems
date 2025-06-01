@@ -179,7 +179,9 @@ int fs_close(int fd)
 
 int fs_read(int fd, char *buffer, int size)
 {
-    struct mem_inode *inode = &inode_table[fd];
+
+    int idx = current_running->filedes[fd].idx;
+    struct mem_inode *inode = &inode_table[idx];
 
     int first_block_read = inode->pos / BLOCK_SIZE;
     int index_into_first_block = inode->pos % BLOCK_SIZE; // Calculate where to start reading in the first block
@@ -217,7 +219,8 @@ int fs_read(int fd, char *buffer, int size)
 
 int fs_write(int fd, char *buffer, int size)
 {
-    struct mem_inode *inode = &inode_table[fd];
+    int idx = current_running->filedes[fd].idx;
+    struct mem_inode *inode = &inode_table[idx];
 
     int num_blocks_to_write = size / BLOCK_SIZE + size % BLOCK_SIZE;
 
@@ -256,7 +259,8 @@ int fs_write(int fd, char *buffer, int size)
  */
 int fs_lseek(int fd, int offset, int whence)
 {
-    struct mem_inode *inode = &inode_table[fd];
+    int idx = current_running->filedes[fd].idx;
+    struct mem_inode *inode = &inode_table[idx];
 
     int num_allocated_blocks;
     for (int i = 0; i < INODE_NDIRECT; i++) {
@@ -482,8 +486,8 @@ int fs_unlink(char *linkname)
 
 int fs_stat(int fd, char *buffer)
 {
-    // TODO - is fd the same as the index into the inode_table?
-    struct mem_inode desired_indode = inode_table[fd];
+    int idx = current_running->filedes[fd].idx;
+    struct mem_inode desired_indode = inode_table[idx];
 
     buffer[0] = desired_indode.d_inode.type;
     // Where fs_stat is used they expect 'refs' to be a single byte?
