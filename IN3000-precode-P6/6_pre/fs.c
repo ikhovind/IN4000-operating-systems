@@ -179,7 +179,40 @@ int fs_close(int fd)
 
 int fs_read(int fd, char *buffer, int size)
 {
-    return -1;
+    struct mem_inode *inode = &inode_table[fd];
+
+    int first_block_read = inode->pos / BLOCK_SIZE;
+    int index_into_first_block = inode->pos % BLOCK_SIZE; // Calculate where to start reading in the first block
+    int last_block_read = (inode->pos + size - 1) / BLOCK_SIZE;
+    int last_index_into_last_block = (inode->pos + size - 1) % BLOCK_SIZE; // Calculate where to stop reading in the last block
+    
+    for (int i = first_block_read; i < last_block_read; i++) {
+        if (inode->d_inode.direct[i] == 0) {
+            break; // No more blocks to read
+        }
+        if (i == first_block_read) {
+            int rc = block_read_part(inode->d_inode.direct[i], index_into_first_block, BLOCK_SIZE - index_into_first_block, buffer);
+            if (rc < 0) {
+                return -1; // Error reading block
+            }
+            buffer += BLOCK_SIZE - index_into_first_block; // make sure we dont overwrite past data
+        }
+        else if (i == last_block_read) {
+            int rc = block_read_part(inode->d_inode.direct[i], 0, last_index_into_last_block, buffer);
+            if (rc < 0) {
+                return -1; // Error reading block
+            }
+        }
+        else {
+            int rc = block_read(inode->d_inode.direct[i], buffer);
+            if (rc < 0) {
+                return -1; // Error reading block
+            }
+            buffer += BLOCK_SIZE; // Move the buffer pointer forward
+        }
+    }
+    return 0;
+
 }
 
 int fs_write(int fd, char *buffer, int size)
