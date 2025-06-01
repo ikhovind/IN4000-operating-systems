@@ -169,7 +169,29 @@ void fs_mkfs(void)
 
 int fs_open(const char *filename, int mode)
 {
-    return -1;
+    // this assumes that name2inode loads the file into the global inode table
+    inode_t inode_idx = name2inode(filename);
+    if (inode_idx < 0) {
+        // return whatever error message we got
+        return inode_idx;
+    }
+
+    int fd = -1;
+
+    for (int i = 0; i < MAX_OPEN_FILES; i++) {
+        if (current_running->filedes[i].mode == MODE_UNUSED) {
+            current_running->filedes[i].mode = mode;
+            current_running->filedes[i].idx = inode_idx;
+            fd = i;
+            break;
+        }
+    }
+    if (fd < 0) {
+        return FSE_NOMOREFDTE;
+    }
+    inode_table[inode_idx].open_count++;
+
+    return fd;
 }
 
 int fs_close(int fd)
