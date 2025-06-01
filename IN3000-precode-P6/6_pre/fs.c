@@ -229,7 +229,44 @@ int fs_write(int fd, char *buffer, int size)
  */
 int fs_lseek(int fd, int offset, int whence)
 {
-    return -1;
+    struct mem_inode *inode = &inode_table[fd];
+
+    int num_allocated_blocks;
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        if (inode->d_inode.direct[i] != 0) {
+            num_allocated_blocks++;
+        }
+    }
+    int needed_blocks;
+
+    if (whence == SEEK_SET) {
+        needed_blocks = offset / BLOCK_SIZE + 1;
+    } else if (whence == SEEK_CUR) {
+        needed_blocks = (inode->pos + offset) / BLOCK_SIZE + 1;
+    } else if (whence == SEEK_END) {
+        needed_blocks = (inode->d_inode.size + offset) / BLOCK_SIZE + 1;
+    } else {
+        return -1; // Invalid whence value
+    }
+
+    if (needed_blocks > INODE_NDIRECT) {
+        return FSE_INVALIDOFFSET;
+    }
+
+    while (num_allocated_blocks < needed_blocks) {
+        inode->d_inode.direct[num_allocated_blocks] = get_free_entry(m_super.dbmap);
+        num_allocated_blocks++;
+    }
+
+    if (whence == SEEK_SET) {
+        inode->pos = offset;
+    } else if (whence == SEEK_CUR) {
+        inode->pos = inode->pos + offset;
+    } else if (whence == SEEK_END) {
+        inode->pos = inode->d_inode.size + offset;
+    }
+
+    return 0;
 }
 
 int fs_mkdir(char *dirname)
