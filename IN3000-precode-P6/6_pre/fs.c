@@ -30,6 +30,7 @@ static int free_bitmap_entry(int entry, unsigned char *bitmap);
 static inode_t name2inode(char *name);
 static blknum_t ino2blk(inode_t ino);
 static blknum_t idx2blk(int index);
+static char strings_are_eq(const char *str1, const char *str2);
 
 
 /*
@@ -419,6 +420,9 @@ int fs_chdir(char *path)
         // return whatever error code we got
         return new_dir;
     }
+    inode_table[current_running->cwd].open_count--;
+    inode_table[new_dir].open_count++;
+
     current_running->cwd = new_dir;
     return 0;
 }
@@ -438,6 +442,11 @@ int fs_rmdir(char *path)
     }
 
     // TODO - do we need to check open count?
+    // I assume so, so we do not remove working directories of other processes
+    if (inode.open_count > 0) {
+        return -1;
+    }
+
 
     // check if any of the direct blocks are set in the data bitmap
     // to see if the directory has any entries
@@ -454,7 +463,7 @@ int fs_rmdir(char *path)
     }
 
     // set this to mark it as free in the global inode table
-    inode.open_count = 0;
+    inode.inode_num = -1;
 
     // return here just in case we get an error
     return free_bitmap_entry(inode_idx, inode_bmap);
@@ -709,7 +718,68 @@ static blknum_t idx2blk(int index)
  */
 static inode_t name2inode(char *name)
 {
+    inode_t inode_num = -1;
+    // load all filenames in cwd
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        blknum_t t = inode_table[current_running->cwd].d_inode.direct[i];
+        if (t == 0) {
+            continue; // No more blocks to check
+        }
+        char buf[BLOCK_SIZE];
+        block_read(t, buf);
+
+        // then check if they match desired name
+        for (int j = 0; j < BLOCK_SIZE / sizeof(struct dirent); j++) {
+            struct dirent *entry = (struct dirent *)(buf + j * sizeof(struct dirent));
+            if (strings_are_eq(name, entry->name)) {
+                inode_num = entry->inode;
+            }
+        }
+    }
+
+    if (inode_num == -1) {
+        return FSE_INVALIDNAME;
+    }
+
+    // check if it has already been loaded
+    for (int i = 0; i < INODE_TABLE_ENTRIES; i++) {
+        if (inode_table[i].inode_num == inode_num) {
+            return i;
+        }
+    }
+
+    // if it hasn't been loaded we need to load it
+    blknum_t inode_blk = ino2blk(inode_num);
+    for (int i = 0; i < INODE_TABLE_ENTRIES; i++) {
+        if (inode_table[i].inode_num == -1) {
+            char buf[BLOCK_SIZE];
+            block_read(inode_blk, buf); // only one inode per buffer, right?
+
+            struct disk_inode disk_inode = *((struct disk_inode*) buf);
+
+            inode_table[i] = (struct mem_inode) {
+                .inode_num = inode_num,
+                .pos = 0,
+                .dirty = 0,
+                .d_inode = disk_inode,
+                .open_count = 0, // we are just loading it, not opening (yet)
+            };
+            return i;
+        }
+    }
+
+    // global inode table is full
     return (inode_t)-1;
 }
 
 
+static char strings_are_eq(const char *str1, const char *str2) {
+    while (*str1 != '\0') {
+        if (*str1 != *str2) {
+            return 0;
+        }
+        str1++;
+        str2++;
+    }
+    return *str1 == *str2;
+}
