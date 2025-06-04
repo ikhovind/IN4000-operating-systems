@@ -15,7 +15,8 @@ USB_ALLOC_STOP=0x050000
 CCOPTS = -std=gnu99 -O2 -m32 -Wall -g -c -fno-builtin -fno-stack-protector -march=i386 \
 		 -DPROCESS_START=$(PROCESS_LOCATION) \
 		 -DUSB_ALLOC_START=$(USB_ALLOC_START) \
-		 -DUSB_ALLOC_STOP=$(USB_ALLOC_STOP)
+		 -DUSB_ALLOC_STOP=$(USB_ALLOC_STOP) \
+		 -fcommon
 
 CC_SIMFLAGS = -O2 -m32 -Wall -g --no-builtin -DLINUX_SIM -DNDEBUG
 
