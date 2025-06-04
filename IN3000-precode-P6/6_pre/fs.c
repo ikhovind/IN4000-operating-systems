@@ -30,7 +30,12 @@ static int free_bitmap_entry(int entry, unsigned char *bitmap);
 static inode_t name2inode(char *name);
 static blknum_t ino2blk(inode_t ino);
 static blknum_t idx2blk(int index);
+static int load_inode(inode_t inode_num);
 static char strings_are_eq(const char *str1, const char *str2);
+static short get_free_direntry_offset(blknum_t block);
+static blknum_t get_block_with_room_for_direntry(inode_t inode);
+static blknum_t get_block_with_direntry(inode_t inode, char* linkname, short* offset);
+
 static void memcpy(void *dest, const void *src, size_t n) {
     char *d = (char *)dest;
     const char *s = (const char *)src;
@@ -184,18 +189,19 @@ void fs_mkfs(void)
 int fs_open(const char *filename, int mode)
 {
     // this assumes that name2inode loads the file into the global inode table
-    inode_t inode_idx = name2inode(filename);
-    if (inode_idx < 0) {
+    inode_t inode_num = name2inode(filename);
+    if (inode_num < 0) {
         // return whatever error message we got
-        return inode_idx;
+        return inode_num;
     }
+    load_inode(inode_num);
 
     int fd = -1;
 
     for (int i = 0; i < MAX_OPEN_FILES; i++) {
         if (current_running->filedes[i].mode == MODE_UNUSED) {
             current_running->filedes[i].mode = mode;
-            current_running->filedes[i].idx = inode_idx;
+            current_running->filedes[i].idx = inode_num;
             fd = i;
             break;
         }
@@ -203,7 +209,7 @@ int fs_open(const char *filename, int mode)
     if (fd < 0) {
         return FSE_NOMOREFDTE;
     }
-    inode_table[inode_idx].open_count++;
+    inode_table[inode_num].open_count++;
 
     return fd;
 }
@@ -388,20 +394,14 @@ int fs_mkdir(char *dirname)
 
     block_write(new_inode_block, buf);
 
-    // TODO - create a helper function to add a new link to a given inode?
-    // We cant use fs_link since we do not yet have a filename
-
     // now create a new entry in the cwd inode's data blocks
-    blknum_t block_with_free_space;
+    blknum_t block_with_free_space = get_block_with_room_for_direntry(cwd_inode);
     // algorhim to find a the free entry in the cwd inode's data blocks
-    unsigned char data_block_offset; // offset (in number of directory entries) in the block we
-    // can place the new one
-
-    // TODO - how do we find the above values
+    unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
 
 
     struct dirent new_entry = (struct dirent) {
-        .inode = free_inode_ix, // TODO - is this the correct inode number?
+        .inode = free_inode_ix,
         .name = dirname[0],
     };
 
@@ -409,7 +409,7 @@ int fs_mkdir(char *dirname)
     int data_size = sizeof(struct dirent) + strlen(dirname);
 
     // Write the new entry to the free block
-    int modify_res =  block_modify(block_with_free_space, data_block_offset * sizeof(struct dirent), &new_entry, data_size);
+    int modify_res =  block_modify(block_with_free_space, data_block_offset, &new_entry, data_size);
 
     if (modify_res < 0) {
         return FSE_ADDDIR; // Could not add directory entry
@@ -424,11 +424,8 @@ int fs_mkdir(char *dirname)
 
 int fs_chdir(char *path)
 {
-    // TODO
-    // this assumes that name2inode
-    // scans the current working directory for the name
-    // TODO - this assumes name2inode loads it into memory
     inode_t new_dir = name2inode(path);
+    load_inode(new_dir);
     if (new_dir < 0) {
         // return whatever error code we got
         return new_dir;
@@ -443,6 +440,7 @@ int fs_chdir(char *path)
 int fs_rmdir(char *path)
 {
     inode_t inode_idx = name2inode(path);
+    load_inode(inode_idx);
 
     if (inode_idx < 0) {
         return inode_idx;
@@ -488,6 +486,7 @@ int fs_link(char *linkname, char *filename)
     if (inode_target < 0) {
         return FSE_NOTEXIST; // No such file
     }
+    load_inode(inode_target);
 
     // Check if linkname already exists
     inode_t inode_link = name2inode(linkname);
@@ -499,12 +498,9 @@ int fs_link(char *linkname, char *filename)
     inode_t cwd_inode = current_running->cwd;
     struct mem_inode *cwd = &inode_table[cwd_inode];
     
-    blknum_t free_idx;
+    blknum_t block_with_free_space = get_block_with_room_for_direntry(cwd_inode);
     // algorhim to find a the free entry in the cwd inode's data blocks
-    unsigned char block_offset; // offset (in number of directory entries) in the block we
-    // can place the new one
-
-    // TODO - how do we find the above values
+    unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
 
 
     struct dirent new_entry = (struct dirent) {
@@ -516,7 +512,7 @@ int fs_link(char *linkname, char *filename)
     int data_size = sizeof(struct dirent) + strlen(linkname);
 
     // Write the new entry to the free block
-    int modify_res =  block_modify(free_idx, block_offset * sizeof(struct dirent), &new_entry, data_size);
+    int modify_res =  block_modify(block_with_free_space, data_block_offset * sizeof(struct dirent), &new_entry, data_size);
 
     if (modify_res < 0) {
         return FSE_ADDDIR; // Could not add directory entry
@@ -524,47 +520,54 @@ int fs_link(char *linkname, char *filename)
 
     // increment target inode's nlinks
     inode_table[inode_target].d_inode.nlinks++;
-    // TODO - mark the block as occupied in the bitmap(?)
-    // Need to decide on layout of bitmap first
     
     return 1;
 }
 
 int fs_unlink(char *linkname)
 {
+    // find and load target into memory
     inode_t inode_target = name2inode(linkname);
     if (inode_target < 0) {
         return FSE_NOTEXIST; // No such file
     }
+    load_inode(inode_target);
 
-    // get a free entry in the data block of cwd
     inode_t cwd_inode = current_running->cwd;
     struct mem_inode *cwd = &inode_table[cwd_inode];
     
-    blknum_t free_idx;
-    // algorhim to find a the free entry in the cwd inode's data blocks
-    unsigned char block_offset; // offset (in number of directory entries) in the block we
-    // can place the new one
-
-    // TODO - how do we find the above values
+    short data_block_offset;
+    blknum_t block_with_direntry = get_block_with_direntry(cwd_inode, linkname, &data_block_offset);
 
     // +1 for null terminator, -1 since the first char is included in sizeof
     int data_size = sizeof(struct dirent) + strlen(linkname);
     int zero_buffer[MAX_FILENAME_LEN + sizeof(struct dirent)] = {0}; // buffer to write zeroes
 
-    // TODO - if we change how the bitmap works, we don't need to overwrite it
     // Write the new entry to the free block
-    int modify_res =  block_modify(free_idx, block_offset * sizeof(struct dirent), &zero_buffer, data_size);
+    int modify_res =  block_modify(block_with_direntry, data_block_offset, &zero_buffer, data_size);
 
     if (modify_res < 0) {
         return FSE_ADDDIR; // Could not remove link
     }
 
+    // if offset is zero, we know that we removed the last entry and should mark it as free
+    if (data_block_offset == 0) {
+        // If the first entry was removed, we need to free the block
+        // Free the data block in the bitmap
+        if (free_bitmap_entry(block_with_direntry, m_super.dbmap) < 0) {
+            return FSE_BITMAP; // Bitmap error
+        }
+        // // Also set the direct pointer to zero in the inode
+        for (int i = 0; i < INODE_NDIRECT; i++) {
+            if (inode_table[inode_target].d_inode.direct[i] == block_with_direntry) {
+                inode_table[inode_target].d_inode.direct[i] = 0;
+                break;
+            }
+        }
+    }
+
     // increment target inode's nlinks
     inode_table[inode_target].d_inode.nlinks--;
-    // TODO - mark the block as free in the bitmap(?) even if nlinks > 0.
-    // We could still have emptied the entire block
-    // Need to decide on layout of bitmap first
 
     if (inode_table[inode_target].d_inode.nlinks == 0) {
         // If nlinks is zero, we can free the inode and its data blocks
@@ -753,16 +756,105 @@ static inode_t name2inode(char *name)
     if (inode_num == -1) {
         return FSE_INVALIDNAME;
     }
+    return inode_num;
+}
 
-    // check if it has already been loaded
+
+static char strings_are_eq(const char *str1, const char *str2) {
+    while (*str1 != '\0') {
+        if (*str1 != *str2) {
+            return 0;
+        }
+        str1++;
+        str2++;
+    }
+    return *str1 == *str2;
+}
+
+static short get_free_direntry_offset(blknum_t block) {
+    // iterate through the block, and find a
+    // spot with free space for a direntry (all bits are zero)
+    char buf[BLOCK_SIZE];
+    block_read(block, buf);
+    for (int i = 0; i < BLOCK_SIZE / sizeof(struct dirent); i++) {
+        char is_free = 1; // Assume the entry is free
+        for (int j = 0; j < sizeof(struct dirent); j++) {
+            if (buf[i * sizeof(struct dirent) + j]) {
+                is_free = 0; // Found a non-zero byte, entry is not free
+                break;
+            }
+        }
+        if (is_free) {
+            return i * sizeof(struct dirent); // Return the offset in bytes
+        }
+    }
+    return -1;
+}
+
+static blknum_t get_block_with_room_for_direntry(inode_t inode) {
+    // iterate through 'directs' of inode, and 
+    // load each of them, then check for a free space the size
+    // of a direntry
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        blknum_t block = inode_table[inode].d_inode.direct[i];
+        if (block == 0) {
+            // We have reached the end of the allocated blocks, need to allocate a new one
+            block = get_free_entry(m_super.dbmap);
+            inode_table[inode].d_inode.direct[i] = block;
+        }
+        char buf[BLOCK_SIZE];
+        block_read(block, buf);
+        // Check for a free space in the block
+        for (int j = 0; j < BLOCK_SIZE / sizeof(struct dirent); j++) {
+            char is_free = 1; // Assume the entry is free
+            for (int k = 0; k < sizeof(struct dirent); k++) {
+                if (buf[j * sizeof(struct dirent) + k]) {
+                    is_free = 0; // Found a non-zero byte, entry is not free
+                    break;
+                }
+            }
+            if (is_free) {
+                // We found a free entry, return the block number
+                return block;
+            }
+        }
+    }
+    return -1;
+}
+
+static blknum_t get_block_with_direntry(inode_t inode, char* linkname, short* offset) {
+    // iterate through 'directs' of inode, and
+    // until we find a direntry matching the linkname
+
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        blknum_t block = inode_table[inode].d_inode.direct[i];
+        if (block == 0) {
+            return -1; // No more blocks to check
+        }
+        char buf[BLOCK_SIZE];
+        block_read(block, buf);
+        // Check for a matching entry in the block
+        for (int j = 0; j < BLOCK_SIZE / sizeof(struct dirent); j++) {
+            struct dirent *entry = (struct dirent *)(buf + j * sizeof(struct dirent));
+            if (strings_are_eq(linkname, entry->name)) {
+                *offset = j * sizeof(struct dirent); // Return the offset in bytes
+                return block;
+            }
+        }
+    }
+    return -1;
+}
+
+static int load_inode(inode_t inode_num) {
+    // if it hasn't been loaded we need to load it
+    blknum_t inode_blk = ino2blk(inode_num);
     for (int i = 0; i < INODE_TABLE_ENTRIES; i++) {
         if (inode_table[i].inode_num == inode_num) {
+            // already loaded
             return i;
         }
     }
 
-    // if it hasn't been loaded we need to load it
-    blknum_t inode_blk = ino2blk(inode_num);
     for (int i = 0; i < INODE_TABLE_ENTRIES; i++) {
         if (inode_table[i].inode_num == -1) {
             char buf[BLOCK_SIZE];
@@ -780,19 +872,5 @@ static inode_t name2inode(char *name)
             return i;
         }
     }
-
-    // global inode table is full
-    return (inode_t)-1;
-}
-
-
-static char strings_are_eq(const char *str1, const char *str2) {
-    while (*str1 != '\0') {
-        if (*str1 != *str2) {
-            return 0;
-        }
-        str1++;
-        str2++;
-    }
-    return *str1 == *str2;
+    return -1;
 }
