@@ -31,6 +31,19 @@ static inode_t name2inode(char *name);
 static blknum_t ino2blk(inode_t ino);
 static blknum_t idx2blk(int index);
 static char strings_are_eq(const char *str1, const char *str2);
+static void memcpy(void *dest, const void *src, size_t n) {
+    char *d = (char *)dest;
+    const char *s = (const char *)src;
+    for (size_t i = 0; i < n; i++) {
+        d[i] = s[i];
+    }
+}
+static void memset(void *ptr, int value, size_t num) {
+    char *p = (char *)ptr;
+    for (size_t i = 0; i < num; i++) {
+        p[i] = (char)value;
+    }
+}
 
 
 /*
@@ -164,7 +177,7 @@ void fs_mkfs(void)
 
     memset(buf, 0, sizeof(buf));
     memcpy(buf, local_inode_bmap, sizeof(local_inode_bmap));
-    memcpy(buf[BITMAP_ENTRIES], local_dblk_bmap, sizeof(local_dblk_bmap)); // 2nd half
+    memcpy(buf + BITMAP_ENTRIES, local_dblk_bmap, sizeof(local_dblk_bmap)); // 2nd half
     ASSERT2(block_write(os_size+SUPERBLK_SIZE+INODE_BLK_SIZE+2, buf) == 0, "Failed to write bitmaps to disk during mkfs");
 }
 
