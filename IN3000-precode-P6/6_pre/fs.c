@@ -255,6 +255,7 @@ int fs_close(int fd)
     inode->open_count--;
 
     if (inode->open_count == 0) {
+        inode->pos = 0; // Reset position in the inode
         if (inode->dirty) {
             blknum_t inode_block = ino2blk(idx);
             int rc = block_write(inode_block, &inode->d_inode);
