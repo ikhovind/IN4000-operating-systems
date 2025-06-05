@@ -271,7 +271,6 @@ int fs_close(int fd)
 
 int fs_read(int fd, char *buffer, int size)
 {
-    // TODO this fails and loops forever when running 'ls' after 'mkdir'
     char buf[BLOCK_SIZE] = {0};
 
     rsprintf("Attempting to read %d bytes from fd %d\n", size, fd);
@@ -455,9 +454,11 @@ int fs_mkdir(char *dirname)
     }
     buf[sizeof(struct disk_inode)] = -1; // mark the end of the directory entry
 
-    int new_inode_block = idx2blk(new_inode_idx);
+    int new_inode_block = ino2blk(new_inode_idx);
 
     block_write(new_inode_block, buf);
+
+    memset(buf, 0, sizeof(buf));
 
     // now create a new entry in the cwd inode's data blocks
     blknum_t block_with_free_space = get_block_with_room_for_direntry(cwd_inode);
@@ -474,11 +475,7 @@ int fs_mkdir(char *dirname)
     }
     buf[sizeof(struct dirent)] = -1;
 
-    //print buf
-    rsprintf("Buffer contents before writing new directory entry:\n");
-    for (int i = 0; i < sizeof(buf); i++) {
-        rsprintf("buf[%d] = %d\n", i, buf[i]);
-    }
+    rsprintf("writing new directory to offset %d in block %d\n", data_block_offset, block_with_free_space);
 
     int data_size = sizeof(struct dirent) + 1;
     // Write the new entry to the free block
@@ -849,7 +846,9 @@ static char strings_are_eq(const char *str1, const char *str2) {
 static short get_free_direntry_offset(blknum_t block) {
     // iterate through the block, and find a
     // spot with free space for a direntry (all bits are zero)
+    rsprintf("Looking for offset in block %d\n", block);
     char buf[BLOCK_SIZE];
+
     block_read(block, buf);
     for (int i = 0; i < BLOCK_SIZE; i++) {
         if (buf[i] == -1) {
@@ -863,12 +862,14 @@ static blknum_t get_block_with_room_for_direntry(inode_t inode) {
     // iterate through 'directs' of inode, and 
     // load each of them, then check for a free space the size
     // of a direntry
+    int inode_idx = load_inode(inode);
     for (int i = 0; i < INODE_NDIRECT; i++) {
-        blknum_t block = inode_table[inode].d_inode.direct[i];
+        
+        blknum_t block = inode_table[inode_idx].d_inode.direct[i];
         if (block == 0) {
             // We have reached the end of the allocated blocks, need to allocate a new one
-            block = get_free_entry(m_super.dbmap);
-            inode_table[inode].d_inode.direct[i] = block;
+            block = idx2blk(get_free_entry(m_super.dbmap));
+            inode_table[inode_idx].d_inode.direct[i] = block;
         }
         char buf[BLOCK_SIZE];
         block_read(block, buf);
@@ -895,7 +896,7 @@ static blknum_t get_block_with_direntry(inode_t inode, char* linkname, short* of
     // until we find a direntry matching the linkname
 
     for (int i = 0; i < INODE_NDIRECT; i++) {
-        blknum_t block = inode_table[inode].d_inode.direct[i];
+        blknum_t block = inode_table[load_inode(inode)].d_inode.direct[i];
         if (block == 0) {
             return -1; // No more blocks to check
         }

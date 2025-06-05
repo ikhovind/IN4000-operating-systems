@@ -406,10 +406,13 @@ static void ls(char *cwd)
     while (1) {
         ev = fs_read(fd, (char*)&de,
                      sizeof(struct dirent));
+        rsprintf("Read %d bytes\n", ev);
         if (ev < 0)
             shprintf(" : error occured.\n");
-        else if (ev == 0)
+        else if (ev == 0) {
+            rsprintf("ev is 0, no more entries.\n");
             break;
+        }
         else
             shprintf("%s %d\n", de.name, de.inode);
     }
