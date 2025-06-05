@@ -103,12 +103,17 @@ void fs_init(void)
         inode_table[i].inode_num = -1; // unused
     }
     struct disk_inode root_inode;
-    memset(root_inode.direct, -1, sizeof(root_inode.direct));
+    memset(root_inode.direct, 0, sizeof(root_inode.direct));
     ASSERT2(block_read(m_super.d_super.root_inode, buf) == 0, "Failed to read root inode from disk during init");
     memcpy(&root_inode, buf, sizeof(struct disk_inode));
     inode_table[0].d_inode = root_inode;
     inode_table[0].inode_num = 0; // root inode number
     inode_table[0].open_count = 1; // root inode is always open
+    // set root inode as occupied in the inode bitmap
+    (((unsigned char*)m_super.ibmap)[0]) |= 0x80; // mark inode 0 as used
+
+    
+
     //
     int free_block = idx2blk(get_free_entry(m_super.dbmap));
     inode_table[0].d_inode.direct[0] = free_block;
@@ -254,8 +259,10 @@ int fs_close(int fd)
 
     inode->open_count--;
 
+    // TODO - should this only be done if open_count is 0?
+    // If so, that causes a problem with the root inode, which is always open
+    inode->pos = 0; // Reset position in the inode
     if (inode->open_count == 0) {
-        inode->pos = 0; // Reset position in the inode
         if (inode->dirty) {
             blknum_t inode_block = ino2blk(idx);
             int rc = block_write(inode_block, &inode->d_inode);
