@@ -31,7 +31,6 @@ static inode_t name2inode(char *name);
 static blknum_t ino2blk(inode_t ino);
 static blknum_t idx2blk(int index);
 static int load_inode(inode_t inode_num);
-static char strings_are_eq(const char *str1, const char *str2);
 static short get_free_direntry_offset(blknum_t block);
 static blknum_t get_block_with_room_for_direntry(inode_t inode);
 static blknum_t get_block_with_direntry(inode_t inode, char* linkname, short* offset);
@@ -214,15 +213,7 @@ int fs_open(const char *filename, int mode)
     // TODO - when trying to open a file named hello, the argument is given as "/hello" instead of "hello" like i expected??
     rsprintf("Looking for file: %s\n", filename);
     rsprintf("inode_t of current running is: %d\n", current_running->cwd);
-    inode_t inode_num;
-    if (filename[0] == '/' && filename[1] == '\0') {
-        rsprintf("Opening root directory\n");
-        inode_num = 0;
-    }
-    else {
-        inode_num = name2inode(filename);
-        rsprintf("Found inode number: %d for file: %s\n", inode_num, filename);
-    }
+    inode_t inode_num = name2inode(filename);
     if (inode_num < 0) {
         rsprintf("Error when finding inode for file: %s, error code: %d\n", filename, inode_num);
         // return whatever error message we got
@@ -571,6 +562,7 @@ int fs_rmdir(char *path)
 
 int fs_link(char *linkname, char *filename)
 {
+    rsprintf("attempting to link %s to %s\n", linkname, filename);
     inode_t inode_target = name2inode(filename);
     if (inode_target < 0) {
         return FSE_NOTEXIST; // No such file
@@ -823,6 +815,14 @@ static blknum_t idx2blk(int index)
  */
 static inode_t name2inode(char *name)
 {
+    // absolute path
+    if (name[0] == '/') {
+        if (name[1] == '\0') {
+            return 0; // Root directory
+        }
+        // handle absolute paths
+
+    }
     inode_t inode_num = -1;
     // load all filenames in cwd
     for (int i = 0; i < INODE_NDIRECT; i++) {
@@ -837,8 +837,7 @@ static inode_t name2inode(char *name)
         for (int j = 0; j < BLOCK_SIZE / sizeof(struct dirent); j++) {
             struct dirent *entry = (struct dirent *)(buf + j * sizeof(struct dirent));
             rsprintf("Checking entry: %s\n", entry->name);
-            rsprintf("result of strings_are_eq: %d\n", strings_are_eq(name, entry->name));
-            if (strings_are_eq(name, entry->name)) {
+            if (same_string(name, entry->name)) {
                 return entry->inode;
             }
         }
@@ -850,17 +849,6 @@ static inode_t name2inode(char *name)
     return inode_num;
 }
 
-
-static char strings_are_eq(const char *str1, const char *str2) {
-    while (*str1 != '\0') {
-        if (*str1 != *str2) {
-            return 0;
-        }
-        str1++;
-        str2++;
-    }
-    return *str1 == *str2;
-}
 
 static short get_free_direntry_offset(blknum_t block) {
     // iterate through the block, and find a
@@ -924,7 +912,7 @@ static blknum_t get_block_with_direntry(inode_t inode, char* linkname, short* of
         // Check for a matching entry in the block
         for (int j = 0; j < BLOCK_SIZE / sizeof(struct dirent); j++) {
             struct dirent *entry = (struct dirent *)(buf + j * sizeof(struct dirent));
-            if (strings_are_eq(linkname, entry->name)) {
+            if (same_string(linkname, entry->name)) {
                 *offset = j * sizeof(struct dirent); // Return the offset in bytes
                 return block;
             }
