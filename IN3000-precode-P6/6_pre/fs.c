@@ -35,6 +35,7 @@ static short get_free_direntry_offset(blknum_t block);
 static blknum_t get_block_with_room_for_direntry(inode_t inode);
 static blknum_t get_block_with_direntry(inode_t inode, char* linkname, short* offset);
 static void insert_default_dirs(inode_t inode, inode_t parent_inode);
+static inode_t search_dir_for_name(char *name, inode_t dir_inode);
 
 static void memcpy(void *dest, const void *src, size_t n) {
     char *d = (char *)dest;
@@ -428,6 +429,7 @@ int fs_mkdir(char *dirname)
 {
     rsprintf("Making directory: %s\n", dirname);
     // check if dirname is valid
+    rsprintf("Checking if directory name already exists\n");
     inode_t inode_target = name2inode(dirname);
     if (inode_target >= 0) {
         return FSE_EXIST; // Directory already exists
@@ -501,6 +503,7 @@ int fs_chdir(char *path)
 {
     rsprintf("Changing directory to: %s\n", path);
     inode_t new_dir = name2inode(path);
+    rsprintf("New directory inode: %d\n", new_dir);
     int cwd_inode_idx    = load_inode(current_running->cwd);
     int target_inode_idx = load_inode(new_dir);
     rsprintf("cwd inode idx: %d, target inode idx: %d\n", cwd_inode_idx, target_inode_idx);
@@ -808,6 +811,37 @@ static blknum_t idx2blk(int index)
     return index + SUPERBLK_SIZE + INODE_BLK_SIZE + 1; // +1 is bitmap block
 }
 
+static inode_t search_dir_for_name(char *name, inode_t dir_inode)
+{
+    rsprintf("Searching for name: %s in directory inode: %d\n", name, dir_inode);
+    // Load the directory inode
+    int dir_idx = load_inode(dir_inode);
+    rsprintf("Loaded directory inode index: %d\n", dir_idx);
+    if (dir_idx < 0) {
+        return dir_idx; // Error loading inode
+    }
+
+    // Iterate through the direct blocks of the directory inode
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        blknum_t block_num = inode_table[dir_idx].d_inode.direct[i];
+        if (block_num == 0) {
+            continue; // No more blocks to check
+        }
+        char buf[BLOCK_SIZE];
+        block_read(block_num, buf);
+
+        // Check each directory entry in the block
+        for (int j = 0; j < BLOCK_SIZE / sizeof(struct dirent); j++) {
+            struct dirent *entry = (struct dirent *)(buf + j * sizeof(struct dirent));
+            if (same_string(name, entry->name)) {
+                return entry->inode; // Found the inode for the name
+            }
+        }
+    }
+    rsprintf("Name %s not found in directory inode %d\n", name, dir_inode);
+    return FSE_INVALIDNAME; // Name not found in directory
+}
+
 /*
  * name2inode:
  * Parses a file name and returns the corresponding inode number. If
@@ -815,36 +849,49 @@ static blknum_t idx2blk(int index)
  */
 static inode_t name2inode(char *name)
 {
-    // absolute path
+    rsprintf("Resolving absolute path: %s\n", name);
+    char buf[MAX_FILENAME_LEN];
+    int num_levels = 0;
+    inode_t inode_num = FSE_INVALIDNAME;
+
     if (name[0] == '/') {
+        inode_num = 0; // Start from root directory
         if (name[1] == '\0') {
             return 0; // Root directory
         }
-        // handle absolute paths
-
+        num_levels = 1;
+        name++;
     }
-    inode_t inode_num = -1;
-    // load all filenames in cwd
-    for (int i = 0; i < INODE_NDIRECT; i++) {
-        blknum_t t = inode_table[current_running->cwd].d_inode.direct[i];
-        if (t == 0) {
-            continue; // No more blocks to check
-        }
-        char buf[BLOCK_SIZE];
-        block_read(t, buf);
-
-        // then check if they match desired name
-        for (int j = 0; j < BLOCK_SIZE / sizeof(struct dirent); j++) {
-            struct dirent *entry = (struct dirent *)(buf + j * sizeof(struct dirent));
-            rsprintf("Checking entry: %s\n", entry->name);
-            if (same_string(name, entry->name)) {
-                return entry->inode;
-            }
+    else {
+        inode_num = search_dir_for_name(name, current_running->cwd);
+    }
+    for (int i = 0; i < strlen(name); i++) {
+        if (name[i] == '/') {
+            num_levels++;
         }
     }
+    // handle nested directories
+    for (int i = 0; i < num_levels; i++) {
+        // Copy the next directory name into buf
+        int j = 0;
+        // isolate the current directory or filename
+        while (name[j] != '/' && name[j] != '\0') {
+            buf[j] = name[j];
+            j++;
+        }
+        buf[j] = '\0'; // Null-terminate the string
 
-    if (inode_num == -1) {
-        return FSE_INVALIDNAME;
+        // Find the inode for this directory /file
+        inode_num = search_dir_for_name(buf, inode_num);
+        if (inode_num < 0) {
+            return inode_num; // Error finding directory
+        }
+
+        // Move to the next part of the path 
+        name += j;
+        if (*name == '/') {
+            name++; // Skip the '/'
+        }
     }
     return inode_num;
 }
