@@ -294,6 +294,7 @@ int fs_read(int fd, char *buffer, int size)
     for (int i = first_block_read; i <= last_block_read; i++) {
         rsprintf("direct[i]: %d\n", inode->d_inode.direct[i]);
         if (inode->d_inode.direct[i] == 0) {
+            inode->pos += total_bytes;
             return total_bytes; // no more blocks to read
         }
 
@@ -330,6 +331,7 @@ int fs_read(int fd, char *buffer, int size)
         for (int j = 0; j < num_bytes; j++) {
             if (buf[j] == -1) {
                 rsprintf("EOF found\n");
+                inode->pos += total_bytes + j; // Update the position in the inode
                 return total_bytes + j; // +j because we include what we have read so far
             }
             buffer[j] = buf[j];
@@ -439,7 +441,7 @@ int fs_mkdir(char *dirname)
 
     // get a free entry in the data block of cwd
     inode_t cwd_inode = current_running->cwd;
-    int new_inode_idx = get_free_entry(m_super.ibmap);
+    inode_t new_inode = get_free_entry(m_super.ibmap);
 
     struct disk_inode new_dir_inode;
     new_dir_inode.type = INTYPE_DIR;;
@@ -458,7 +460,7 @@ int fs_mkdir(char *dirname)
     }
     buf[sizeof(struct disk_inode)] = -1; // mark the end of the directory entry
 
-    int new_inode_block = ino2blk(new_inode_idx);
+    int new_inode_block = ino2blk(new_inode);
 
     block_write(new_inode_block, buf);
 
@@ -469,9 +471,9 @@ int fs_mkdir(char *dirname)
     // algorhim to find a the free entry in the cwd inode's data blocks
     unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
 
-    rsprintf("Inode belonging to created directory: %d\n", new_inode_idx);
+    rsprintf("Inode belonging to created directory: %d\n", new_inode);
     struct dirent new_entry = (struct dirent) {
-        .inode = new_inode_idx,
+        .inode = new_inode,
     };
     strcpy(new_entry.name, dirname);
 
@@ -490,11 +492,11 @@ int fs_mkdir(char *dirname)
         return FSE_ADDDIR; // Could not add directory entry
     }
 
+    int new_inode_table_idx = load_inode(new_inode);
     // increment target inode's nlinks
-    inode_table[inode_target].d_inode.nlinks++;
+    inode_table[new_inode_table_idx].d_inode.nlinks++;
 
-    // TODO - insert default directories when creating a new directory
-    //insert_default_dirs(new_inode_idx, cwd_inode);
+    insert_default_dirs(new_inode, cwd_inode);
 
     return 1;
 }
@@ -1000,32 +1002,44 @@ static int load_inode(inode_t inode_num) {
 
 static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
     char buf[BLOCK_SIZE] = {0};
+    for (int i = 0; i < 2; i++) {
+        memset(buf, 0, sizeof(buf));
+        struct dirent curr_dir;
+        if (i == 0) {
+            curr_dir.inode = inode; // root inode
+            curr_dir.name[0] = '.'; // root directory name
+            curr_dir.name[1] = '\0'; // root directory name
+        }
+        else {
+            curr_dir.inode = parent_inode; // root inode
+            curr_dir.name[0] = '.'; // root directory name
+            curr_dir.name[1] = '.'; // root directory name
+            curr_dir.name[2] = '\0'; // root directory name
+        }
 
-    struct dirent curr_dir;
-    curr_dir.inode = inode; // root inode
-    curr_dir.name[0] = '.'; // root directory name
-    curr_dir.name[1] = '\0'; // root directory name
+        // now create a new entry in the cwd inode's data blocks
+        blknum_t block_with_free_space = get_block_with_room_for_direntry(inode);
+        // algorhim to find a the free entry in the cwd inode's data blocks
+        unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
+        rsprintf("block with free space: %d, data block offset: %d\n", block_with_free_space, data_block_offset);
 
-    struct dirent parent_dir;
-    parent_dir.inode = parent_inode; // root inode
-    parent_dir.name[0] = '.'; // root directory name
-    parent_dir.name[1] = '.'; // root directory name
-    parent_dir.name[2] = '\0'; // root directory name
+        memcpy(buf, &curr_dir, sizeof(struct dirent));
 
-    memcpy(buf, &curr_dir, sizeof(struct dirent));
-    memcpy(buf + sizeof(struct dirent), &parent_dir, sizeof(struct dirent));
+        buf[sizeof(struct dirent)] = -1;
 
-    buf[sizeof(struct dirent) * 2] = -1;
+        
+        // char buf2[BLOCK_SIZE];
+        // block_read(block_with_free_space, buf2);
+        //
+        // for(int j = 0; j < 100; j++) {
+        //     rsprintf("buf2[%d]: %d\n", j, buf2[j]);
+        // }
 
 
-    // now create a new entry in the cwd inode's data blocks
-    blknum_t block_with_free_space = get_block_with_room_for_direntry(inode);
-    // algorhim to find a the free entry in the cwd inode's data blocks
-    unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
-    rsprintf("block with free space: %d, data block offset: %d\n", block_with_free_space, data_block_offset);
+        int data_size = sizeof(struct dirent) + 1; // +1 for null terminator
+        // Write the new entry to the free block
+        int modify_res =  block_modify(block_with_free_space, data_block_offset, buf, data_size);
+        rsprintf("modify result after inserting default dirs: %d\n", modify_res);
+    }
 
-    int data_size = sizeof(struct dirent) * 2 + 1; // +1 for null terminator
-    // Write the new entry to the free block
-    int modify_res =  block_modify(block_with_free_space, data_block_offset, buf, data_size);
-    rsprintf("modify result after inserting default dirs: %d\n", modify_res);
 }
