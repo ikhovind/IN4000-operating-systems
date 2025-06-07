@@ -124,7 +124,6 @@ void fs_init(void)
     root_dirent.name[0] = '.'; // root directory name
     root_dirent.name[1] = '\0'; // root directory name
     // //
-    rsprintf("get_free_entry returned %d\n", free_block);
     memset(buf, 0, sizeof(buf));
     memcpy(buf, &root_dirent, sizeof(struct dirent));
     buf[sizeof(struct dirent)] = -1;
@@ -216,23 +215,19 @@ void fs_mkfs(void)
 int fs_open(const char *filename, int mode)
 {
     // TODO - when trying to open a file named hello, the argument is given as "/hello" instead of "hello" like i expected??
-    rsprintf("Looking for file: %s\n", filename);
-    rsprintf("inode_t of current running is: %d\n", current_running->cwd);
+    rsprintf("Opening file: %s\n", filename);
     inode_t inode_num = name2inode(filename);
     if (inode_num < 0) {
-        rsprintf("Error when finding inode for file: %s, error code: %d\n", filename, inode_num);
         // return whatever error message we got
         return inode_num;
     }
     int inode_table_idx = load_inode(inode_num);
     if (inode_table_idx < 0) {
-        rsprintf("Problem with loading inode %d, error code: %d\n", inode_num, inode_table_idx);
         return -1;
     }
 
     int fd = -1;
 
-    rsprintf("Adding dir to file descriptor table\n");
     for (int i = 0; i < MAX_OPEN_FILES; i++) {
         if (current_running->filedes[i].mode == MODE_UNUSED) {
             current_running->filedes[i].mode = mode;
@@ -242,12 +237,10 @@ int fs_open(const char *filename, int mode)
         }
     }
     if (fd < 0) {
-        rsprintf("No more file descriptors available\n");
         return FSE_NOMOREFDTE;
     }
     inode_table[inode_table_idx].open_count++;
 
-    rsprintf("Opened file %s with fd %d\n", filename, fd);
     return fd;
 }
 
@@ -282,7 +275,6 @@ int fs_read(int fd, char *buffer, int size)
 
     rsprintf("Attempting to read %d bytes from fd %d\n", size, fd);
     int idx = current_running->filedes[fd].idx;
-    rsprintf("File descriptor inode index: %d\n", idx);
     struct mem_inode *inode = &inode_table[idx];
 
     int first_block_read = inode->pos / BLOCK_SIZE;
@@ -293,14 +285,12 @@ int fs_read(int fd, char *buffer, int size)
 
     int total_bytes = 0;
 
-    rsprintf("first block read: %d, index into first block: %d\n", first_block_read, index_into_first_block);
-    rsprintf("last block read: %d, last index into last block: %d\n", last_block_read, last_index_into_last_block);
     for (int i = first_block_read; i <= last_block_read; i++) {
-        rsprintf("direct[i]: %d\n", inode->d_inode.direct[i]);
         if (inode->d_inode.direct[i] == 0) {
             inode->pos += total_bytes;
             return total_bytes; // no more blocks to read
         }
+        rsprintf("Reading index %d (block %d, position %d)\n", i, inode->d_inode.direct[i], inode->pos);
 
         int num_bytes;
         if (i == first_block_read) {
@@ -309,10 +299,8 @@ int fs_read(int fd, char *buffer, int size)
             } else {
                 num_bytes = BLOCK_SIZE - index_into_first_block; // Read until the end of the first block
             }
-            rsprintf("Reading from first block, index into first block: %d\n", index_into_first_block);
             int rc = block_read_part(inode->d_inode.direct[i], index_into_first_block, num_bytes, buf);
 
-            rsprintf("rc code after reading first block: %d\n", rc);
             if (rc < 0) {
                 return -1; // Error reading block
             }
@@ -334,7 +322,6 @@ int fs_read(int fd, char *buffer, int size)
 
         for (int j = 0; j < num_bytes; j++) {
             if (buf[j] == -1) {
-                rsprintf("EOF found\n");
                 inode->pos += total_bytes + j; // Update the position in the inode
                 return total_bytes + j; // +j because we include what we have read so far
             }
@@ -435,13 +422,10 @@ int fs_mkdir(char *dirname)
 {
     rsprintf("Making directory: %s\n", dirname);
     // check if dirname is valid
-    rsprintf("Checking if directory name already exists\n");
     inode_t inode_target = name2inode(dirname);
     if (inode_target >= 0) {
         return FSE_EXIST; // Directory already exists
     }
-
-    rsprintf("Dir directory does not exist, proceeding to create it\n");
 
     // get a free entry in the data block of cwd
     inode_t cwd_inode = current_running->cwd;
@@ -475,7 +459,6 @@ int fs_mkdir(char *dirname)
     // algorhim to find a the free entry in the cwd inode's data blocks
     unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
 
-    rsprintf("Inode belonging to created directory: %d\n", new_inode);
     struct dirent new_entry = (struct dirent) {
         .inode = new_inode,
     };
@@ -486,7 +469,6 @@ int fs_mkdir(char *dirname)
     }
     buf[sizeof(struct dirent)] = -1;
 
-    rsprintf("writing new directory to offset %d in block %d\n", data_block_offset, block_with_free_space);
 
     int data_size = sizeof(struct dirent) + 1;
     // Write the new entry to the free block
@@ -509,16 +491,13 @@ int fs_chdir(char *path)
 {
     rsprintf("Changing directory to: %s\n", path);
     inode_t new_dir = name2inode(path);
-    rsprintf("New directory inode: %d\n", new_dir);
     int cwd_inode_idx    = load_inode(current_running->cwd);
     int target_inode_idx = load_inode(new_dir);
-    rsprintf("cwd inode idx: %d, target inode idx: %d\n", cwd_inode_idx, target_inode_idx);
 
     if (new_dir < 0) {
         // return whatever error code we got
         return new_dir;
     }
-    rsprintf("inode of new directory: %d\n", new_dir);
     inode_table[cwd_inode_idx].open_count--;
     inode_table[target_inode_idx].open_count++;
 
@@ -822,7 +801,6 @@ static inode_t search_dir_for_name(char *name, inode_t dir_inode)
     rsprintf("Searching for name: %s in directory inode: %d\n", name, dir_inode);
     // Load the directory inode
     int dir_idx = load_inode(dir_inode);
-    rsprintf("Loaded directory inode index: %d\n", dir_idx);
     if (dir_idx < 0) {
         return dir_idx; // Error loading inode
     }
@@ -844,7 +822,6 @@ static inode_t search_dir_for_name(char *name, inode_t dir_inode)
             }
         }
     }
-    rsprintf("Name %s not found in directory inode %d\n", name, dir_inode);
     return FSE_INVALIDNAME; // Name not found in directory
 }
 
@@ -855,7 +832,7 @@ static inode_t search_dir_for_name(char *name, inode_t dir_inode)
  */
 static inode_t name2inode(char *name)
 {
-    rsprintf("Resolving absolute path: %s\n", name);
+    rsprintf("Resolving path: %s\n", name);
     char buf[MAX_FILENAME_LEN];
     int num_levels = 0;
     inode_t inode_num = FSE_INVALIDNAME;
@@ -922,14 +899,19 @@ static blknum_t get_block_with_room_for_direntry(inode_t inode) {
     // iterate through 'directs' of inode, and 
     // load each of them, then check for a free space the size
     // of a direntry
+    char buf[BLOCK_SIZE] = {0};
     int inode_idx = load_inode(inode);
     for (int i = 0; i < INODE_NDIRECT; i++) {
-        
         blknum_t block = inode_table[inode_idx].d_inode.direct[i];
+        rsprintf("Block %d for inode %d, direct %d\n", block, inode, i);
         if (block == 0) {
+            rsprintf("Assigning new block when looking for free space for direntry\n");
             // We have reached the end of the allocated blocks, need to allocate a new one
             block = idx2blk(get_free_entry(m_super.dbmap));
             inode_table[inode_idx].d_inode.direct[i] = block;
+            buf[0] = -1; // EOF at first entry, since we have no content, this is used when finding room for direntries etc.
+            block_write(block, buf); // Write the new block to disk
+            return block;
         }
         char buf[BLOCK_SIZE];
         block_read(block, buf);
@@ -1005,6 +987,13 @@ static int load_inode(inode_t inode_num) {
 }
 
 static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
+    rsprintf("Inserting default directories for inode %d with parent inode %d\n", inode, parent_inode);
+
+    int inode_table_idx = load_inode(inode);
+
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        rsprintf("Inode %d, direct %d: %d\n", inode, i, inode_table[inode_table_idx].d_inode.direct[i]);
+    }
     char buf[BLOCK_SIZE] = {0};
     for (int i = 0; i < 2; i++) {
         memset(buf, 0, sizeof(buf));
@@ -1023,27 +1012,21 @@ static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
 
         // now create a new entry in the cwd inode's data blocks
         blknum_t block_with_free_space = get_block_with_room_for_direntry(inode);
+
+        rsprintf("First block with free space for default dir for inode %d is %d\n", inode, block_with_free_space);
         // algorhim to find a the free entry in the cwd inode's data blocks
         unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
-        rsprintf("block with free space: %d, data block offset: %d\n", block_with_free_space, data_block_offset);
+        rsprintf("Free entry offset in block %d is %d\n", block_with_free_space, data_block_offset);
 
         memcpy(buf, &curr_dir, sizeof(struct dirent));
 
         buf[sizeof(struct dirent)] = -1;
 
-        
-        // char buf2[BLOCK_SIZE];
-        // block_read(block_with_free_space, buf2);
-        //
-        // for(int j = 0; j < 100; j++) {
-        //     rsprintf("buf2[%d]: %d\n", j, buf2[j]);
-        // }
-
 
         int data_size = sizeof(struct dirent) + 1; // +1 for null terminator
+        rsprintf("Inserting one of two default directories in block %d at offset %d\n", block_with_free_space, data_block_offset);
         // Write the new entry to the free block
         int modify_res =  block_modify(block_with_free_space, data_block_offset, buf, data_size);
-        rsprintf("modify result after inserting default dirs: %d\n", modify_res);
     }
 
 }
