@@ -214,7 +214,6 @@ void setup_page_table(pcb_t *p)
         p->page_directory = kernel_page_dir;
     }
     else {
-        rsprintf("Setting up page table for process %d\n", p->pid);
         uint32_t page_dir_addr = fetch_empty_page_addr();
         uint32_t *page_dir_ptr = (uint32_t*) page_dir_addr;
 
@@ -295,11 +294,9 @@ void page_fault_handler(void)
     for (int i = 0; i < PAGEABLE_PAGES; i++) {
         if (page_status_table[i].pinned) count_pinned++; 
     }
-    rsprintf("Amount of pinned pages: %d \n", count_pinned);
     STI_FL(eflags);
 
     current_running->page_fault_count++;
-    rsprintf("Faulting address: %x\n", current_running->fault_addr);
     if (current_running->error_code & PE_P) { // P=1, other error
 
         rsprintf("Page fault: P=1, W/R=%d, U/S=%d. Exiting %s %d.\n", 
@@ -383,14 +380,12 @@ uint32_t fetch_empty_page_addr(void)
     lock_acquire(&page_status_lock);
 
     if (free_page_head != 0) {
-        rsprintf("There was a free page when fetching\n");
         uint32_t base_address = free_page_head->base_address;
         page_status_idx = STATUS_TABLE_INDEX(base_address);
         free_page_head = free_page_head->next;
     }
 
     else { // must swap out a random page
-        rsprintf("No free page when fetching\n");
 
         // count number of pinned pages
         uint32_t free_pages = 0;
@@ -443,7 +438,6 @@ void swap_out(pcb_t* owner, uint32_t vaddr, uint32_t *page) {
     flush_tlb_entry(vaddr);
 
     if (rc != 0) {
-        rsprintf("Error writing to disk: %d\n", rc);
         return;
     }
 }
@@ -455,7 +449,6 @@ void swap_in(pcb_t *owner, uint32_t vaddr, uint32_t *page) {
     int rc = scsi_read(aligned_starting_loc, get_remaining_sectors(aligned_starting_loc, owner), (char*)page);
 
     if (rc != 0) {
-        rsprintf("Error reading from disk: %d\n", rc);
         return;
     }
 }
