@@ -17,6 +17,8 @@
 
 #define BITMAP_ENTRIES 256
 
+#define EOF -1
+
 #define INODE_TABLE_ENTRIES 20
 
 
@@ -31,8 +33,7 @@ static inode_t name2inode(char *name);
 static blknum_t ino2blk(inode_t ino);
 static blknum_t idx2blk(int index);
 static int load_inode(inode_t inode_num);
-static short get_free_direntry_offset(blknum_t block);
-static blknum_t get_block_with_room_for_direntry(inode_t inode);
+static blknum_t get_block_with_room_for_direntry(inode_t inode, short* offset);
 static blknum_t get_block_with_direntry(inode_t inode, char* linkname, short* offset);
 static void insert_default_dirs(inode_t inode, inode_t parent_inode);
 static inode_t search_dir_for_name(char *name, inode_t dir_inode);
@@ -321,7 +322,7 @@ int fs_read(int fd, char *buffer, int size)
         }
 
         for (int j = 0; j < num_bytes; j++) {
-            if (buf[j] == -1) {
+            if (buf[j] == EOF) {
                 inode->pos += total_bytes + j; // Update the position in the inode
                 return total_bytes + j; // +j because we include what we have read so far
             }
@@ -339,8 +340,6 @@ int fs_write(int fd, char *buffer, int size)
 {
     int idx = current_running->filedes[fd].idx;
     struct mem_inode *inode = &inode_table[idx];
-
-    int num_blocks_to_write = size / BLOCK_SIZE + size % BLOCK_SIZE;
 
     int remaining_size = size;
 
@@ -380,7 +379,7 @@ int fs_lseek(int fd, int offset, int whence)
     int idx = current_running->filedes[fd].idx;
     struct mem_inode *inode = &inode_table[idx];
 
-    int num_allocated_blocks;
+    int num_allocated_blocks = 0;
     for (int i = 0; i < INODE_NDIRECT; i++) {
         if (inode->d_inode.direct[i] != 0) {
             num_allocated_blocks++;
@@ -455,9 +454,9 @@ int fs_mkdir(char *dirname)
     memset(buf, 0, sizeof(buf));
 
     // now create a new entry in the cwd inode's data blocks
-    blknum_t block_with_free_space = get_block_with_room_for_direntry(cwd_inode);
+    short data_block_offset = -1;
+    blknum_t block_with_free_space = get_block_with_room_for_direntry(cwd_inode, &data_block_offset);
     // algorhim to find a the free entry in the cwd inode's data blocks
-    unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
 
     struct dirent new_entry = (struct dirent) {
         .inode = new_inode,
@@ -565,11 +564,9 @@ int fs_link(char *linkname, char *filename)
 
     // get a free entry in the data block of cwd
     inode_t cwd_inode = current_running->cwd;
-    struct mem_inode *cwd = &inode_table[cwd_inode];
     
-    blknum_t block_with_free_space = get_block_with_room_for_direntry(cwd_inode);
-    // algorhim to find a the free entry in the cwd inode's data blocks
-    unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
+    short data_block_offset = -1;
+    blknum_t block_with_free_space = get_block_with_room_for_direntry(cwd_inode, &data_block_offset);
 
 
     struct dirent new_entry = (struct dirent) {
@@ -605,7 +602,7 @@ int fs_unlink(char *linkname)
     inode_t cwd_inode = current_running->cwd;
     struct mem_inode *cwd = &inode_table[cwd_inode];
     
-    short data_block_offset;
+    short data_block_offset = -1;
     blknum_t block_with_direntry = get_block_with_direntry(cwd_inode, linkname, &data_block_offset);
 
     // +1 for null terminator, -1 since the first char is included in sizeof
@@ -880,25 +877,10 @@ static inode_t name2inode(char *name)
 }
 
 
-static short get_free_direntry_offset(blknum_t block) {
-    // iterate through the block, and find a
-    // spot with free space for a direntry (all bits are zero)
-    rsprintf("Looking for offset in block %d\n", block);
-    char buf[BLOCK_SIZE];
-
-    block_read(block, buf);
-    for (int i = 0; i < BLOCK_SIZE; i++) {
-        if (buf[i] == -1) {
-            return i; // Return the offset in bytes
-        }
-    }
-    return 0;
-}
-
-static blknum_t get_block_with_room_for_direntry(inode_t inode) {
+static blknum_t get_block_with_room_for_direntry(inode_t inode, short* offset) {
     // iterate through 'directs' of inode, and 
-    // load each of them, then check for a free space the size
-    // of a direntry
+    // load each of them, then check for EOF markers
+    // with room for a new direntry
     char buf[BLOCK_SIZE] = {0};
     int inode_idx = load_inode(inode);
     for (int i = 0; i < INODE_NDIRECT; i++) {
@@ -909,27 +891,23 @@ static blknum_t get_block_with_room_for_direntry(inode_t inode) {
             // We have reached the end of the allocated blocks, need to allocate a new one
             block = idx2blk(get_free_entry(m_super.dbmap));
             inode_table[inode_idx].d_inode.direct[i] = block;
+
             buf[0] = -1; // EOF at first entry, since we have no content, this is used when finding room for direntries etc.
             block_write(block, buf); // Write the new block to disk
+
+            *offset = 0;
             return block;
         }
-        char buf[BLOCK_SIZE];
         block_read(block, buf);
-        // Check for a free space in the block
-        for (int j = 0; j < BLOCK_SIZE / sizeof(struct dirent); j++) {
-            char is_free = 1; // Assume the entry is free
-            for (int k = 0; k < sizeof(struct dirent); k++) {
-                if (buf[j * sizeof(struct dirent) + k]) {
-                    is_free = 0; // Found a non-zero byte, entry is not free
-                    break;
-                }
-            }
-            if (is_free) {
-                // We found a free entry, return the block number
+        // Subtract dirent because we want to make sure that there is actually room for a direntry
+        for (int j = 0; j < BLOCK_SIZE - sizeof(struct dirent); j++) {
+            if (buf[j] == EOF) {
+                *offset = j; // Return the offset in bytes
                 return block;
             }
         }
     }
+    *offset = -1;
     return -1;
 }
 
@@ -989,11 +967,6 @@ static int load_inode(inode_t inode_num) {
 static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
     rsprintf("Inserting default directories for inode %d with parent inode %d\n", inode, parent_inode);
 
-    int inode_table_idx = load_inode(inode);
-
-    for (int i = 0; i < INODE_NDIRECT; i++) {
-        rsprintf("Inode %d, direct %d: %d\n", inode, i, inode_table[inode_table_idx].d_inode.direct[i]);
-    }
     char buf[BLOCK_SIZE] = {0};
     for (int i = 0; i < 2; i++) {
         memset(buf, 0, sizeof(buf));
@@ -1011,12 +984,8 @@ static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
         }
 
         // now create a new entry in the cwd inode's data blocks
-        blknum_t block_with_free_space = get_block_with_room_for_direntry(inode);
-
-        rsprintf("First block with free space for default dir for inode %d is %d\n", inode, block_with_free_space);
-        // algorhim to find a the free entry in the cwd inode's data blocks
-        unsigned char data_block_offset = get_free_direntry_offset(block_with_free_space); // offset (in number of directory entries) in the block we
-        rsprintf("Free entry offset in block %d is %d\n", block_with_free_space, data_block_offset);
+        short data_block_offset = -1;
+        blknum_t block_with_free_space = get_block_with_room_for_direntry(inode, &data_block_offset);
 
         memcpy(buf, &curr_dir, sizeof(struct dirent));
 
@@ -1024,7 +993,6 @@ static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
 
 
         int data_size = sizeof(struct dirent) + 1; // +1 for null terminator
-        rsprintf("Inserting one of two default directories in block %d at offset %d\n", block_with_free_space, data_block_offset);
         // Write the new entry to the free block
         int modify_res =  block_modify(block_with_free_space, data_block_offset, buf, data_size);
     }
