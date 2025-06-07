@@ -199,8 +199,12 @@ void fs_mkfs(void)
         local_inode_bmap[i] = 0xff; // Mark remaining entries as used
     }
     // Initialize the data block bitmap
-    for (int i = 0; i < BITMAP_ENTRIES; i++) {
+    ASSERT(m_super.d_super.ndata_blks <= BITMAP_ENTRIES * 8); // Ensure we have enough bits for the data blocks
+    for (int i = 0; i < m_super.d_super.ndata_blks; i++) {
         local_dblk_bmap[i] = 0x00; // Mark all data blocks as free
+    }
+    for (int i = m_super.d_super.ndata_blks; i < BITMAP_ENTRIES; i++) {
+        local_dblk_bmap[i] = 0xff; // Mark remaining entries as used
     }
 
     memset(buf, 0, sizeof(buf));
