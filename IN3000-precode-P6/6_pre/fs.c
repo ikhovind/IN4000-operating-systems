@@ -150,7 +150,7 @@ void fs_mkfs(void)
     struct disk_superblock d_super;
 
     d_super.ninodes = N_INODES;
-    d_super.ndata_blks = sizeof(char) * BITMAP_ENTRIES;
+    d_super.ndata_blks = FS_BLOCKS - SUPERBLK_SIZE - INODE_BLK_SIZE - 1; // 1 for bitmap block
     d_super.root_inode = os_size + SUPERBLK_SIZE + 2; // Dirent is placed in first data block
     d_super.max_filesize = 8;
     d_super.magic_number = 0x69; // Magic number for identification
