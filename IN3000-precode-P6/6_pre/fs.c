@@ -219,9 +219,59 @@ int fs_open(const char *filename, int mode)
     rsprintf("Opening file: %s\n", filename);
     inode_t inode_num = name2inode(filename);
     if (inode_num < 0) {
-        // return whatever error message we got
-        return inode_num;
+        // If the file does not exist, check if we are trying to create it
+        if ((mode & MODE_CREAT) == 0) {
+            rsprintf("File %s does not exist and MODE_CREAT is not set\n", filename);
+            return inode_num; // Return the error code we got
+        }
+        else { // Create file
+            rsprintf("File %s does not exist, creating it\n", filename);
+            // Get a free inode entry
+            inode_num = get_free_entry(m_super.ibmap);
+            if (inode_num < 0) {
+                rsprintf("No free inode available to create file %s\n", filename);
+                return inode_num; // Return error code
+            }
+
+            // Initialize the new inode
+            struct disk_inode new_inode;
+            new_inode.type = INTYPE_FILE;
+            new_inode.size = 0;
+            new_inode.nlinks = 1; // This will be incremented later
+            for (int i = 0; i < INODE_NDIRECT; i++) {
+                new_inode.direct[i] = 0; // No data blocks yet
+            }
+
+            // Write the new inode to disk
+            blknum_t inode_block = ino2blk(inode_num);
+            int offset_in_block = inode_num % (BLOCK_SIZE / sizeof(struct disk_inode));
+            if (block_modify(inode_block, offset_in_block, &new_inode, sizeof(struct disk_inode)) < 0) {
+                rsprintf("Failed to write new inode for file %s\n", filename);
+                return FSE_ADDDIR;
+            }
+            
+            // Add directory entry for new file
+            short data_block_offset = -1;
+            blknum_t dirent_block = get_block_with_room_for_direntry(current_running->cwd, &data_block_offset);
+
+            struct dirent new_entry = {
+                .inode = inode_num,
+            };
+            strcpy(new_entry.name, filename); // TODO test if filename is too long
+            char buf[BLOCK_SIZE] = {0};
+            memcpy(buf, &new_entry, sizeof(struct dirent));
+            buf[sizeof(struct dirent)] = -1; // Null-terminate the entry
+            if (block_modify(dirent_block, data_block_offset, buf, sizeof(struct dirent)+1) < 0) {
+                rsprintf("Failed to add directory entry for new file %s\n", filename);
+                return FSE_ADDDIR; // Could not add directory entry
+            }
+
+            // continue fs_open with the newly created inode
+            rsprintf("Successfully created file %s with inode %d\n", filename, inode_num);
+            // inode_num already set at start of branch
+        }
     }
+
     int inode_table_idx = load_inode(inode_num);
     if (inode_table_idx < 0) {
         return -1;
