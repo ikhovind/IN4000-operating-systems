@@ -107,7 +107,7 @@ void fs_init(void)
     memset(root_inode.direct, 0, sizeof(root_inode.direct));
     ASSERT2(block_read(m_super.d_super.root_inode, buf) == 0, "Failed to read root inode from disk during init");
     memcpy(&root_inode, buf, sizeof(struct disk_inode));
-    root_inode.size = sizeof(struct disk_inode); // size of the inode structure
+    root_inode.size = sizeof(struct dirent); // size of the "." inode
     inode_table[0].d_inode = root_inode;
     inode_table[0].inode_num = 0; // root inode number
     inode_table[0].open_count = 1; // root inode is always open
@@ -243,7 +243,7 @@ int fs_open(const char *filename, int mode)
             }
 
             // offset in bytes
-            int offset_in_block = -1;
+            short offset_in_block = -1;
             // Write the new inode to disk
             blknum_t inode_block = ino2blk(inode_num, &offset_in_block);
             if (block_modify(inode_block, offset_in_block, &new_inode, sizeof(struct disk_inode)) < 0) {
@@ -331,7 +331,6 @@ int fs_read(int fd, char *buffer, int size)
     rsprintf("File descriptor %d corresponds to inode index %d\n", fd, idx);
     struct mem_inode *inode = &inode_table[idx];
 
-    // do not want to read more than the file size
     if (inode->d_inode.size < inode->pos + size) {
         rsprintf("requested size %d exceeds file size %d, adjusting size to read\n", inode->pos + size, inode->d_inode.size);
         size = inode->d_inode.size - inode->pos;
@@ -512,7 +511,7 @@ int fs_mkdir(char *dirname)
     struct disk_inode new_dir_inode;
     new_dir_inode.type = INTYPE_DIR;;
     new_dir_inode.size = 0;
-    new_dir_inode.nlinks = 0; // this is incremented later
+    new_dir_inode.nlinks = 0; // this is incremented when inserting default directories
 
     for (int i = 0; i < INODE_NDIRECT; i++) {
         new_dir_inode.direct[i] = 0;
@@ -557,13 +556,13 @@ int fs_mkdir(char *dirname)
         return FSE_ADDDIR; // Could not add directory entry
     }
 
-    struct mem_inode *cwd = &inode_table[cwd_inode];
+    struct mem_inode *cwd = &inode_table[load_inode(cwd_inode)];
     cwd->d_inode.size += sizeof(struct dirent);
     cwd->dirty = 1;
 
     int new_inode_table_idx = load_inode(new_inode);
     // increment target inode's nlinks
-    inode_table[new_inode_table_idx].d_inode.nlinks++;
+    // inode_table[new_inode_table_idx].d_inode.nlinks++;
 
     insert_default_dirs(new_inode, cwd_inode);
 
@@ -590,10 +589,13 @@ int fs_chdir(char *path)
 
 int fs_rmdir(char *path)
 {
-    inode_t inode_idx = name2inode(path);
-    load_inode(inode_idx);
+    rsprintf("Remvoving directory: %s\n", path);
+    inode_t inode_num = name2inode(path);
+    int inode_idx = load_inode(inode_num);
 
+    int cwd_inode_idx = load_inode(current_running->cwd);
     if (inode_idx < 0) {
+        rsprintf("Did not find directory index for path: %s\n", path);
         return inode_idx;
     }
 
@@ -610,22 +612,24 @@ int fs_rmdir(char *path)
     }
 
 
-    // check if any of the direct blocks are set in the data bitmap
-    // to see if the directory has any entries
-    for (int i = 0; i < INODE_NDIRECT; i++) {
-        blknum_t curr_blk = inode.d_inode.direct[i];
-        if (curr_blk >= 0 && dblk_bmap[curr_blk]) {
-            return FSE_DNOTEMPTY;
-        }
+    if (inode.d_inode.size > sizeof(struct dirent) * 2) {
+        rsprintf("Directory %s is not empty, cannot remove\n", path);
+        return FSE_DNOTEMPTY; // Directory is not empty
     }
 
-    if (inode.d_inode.nlinks > 0) {
+    // It will always have one link because of "." and one link from the parent directory
+    if (inode.d_inode.nlinks > 2) {
+        rsprintf("Directory %s has %d links, cannot remove\n", path, inode.d_inode.nlinks);
         // TODO, can you link to a directory, could this if statement ever be the case?
         return -1;
     }
 
     // set this to mark it as free in the global inode table
     inode.inode_num = -1;
+
+    // We are deleting one directory so need to reduce size of parent directory
+    inode_table[cwd_inode_idx].d_inode.size -= sizeof(struct dirent);
+    inode_table[cwd_inode_idx].dirty = 1;
 
     // return here just in case we get an error
     return free_bitmap_entry(inode_idx, inode_bmap);
@@ -1028,7 +1032,7 @@ static int load_inode(inode_t inode_num) {
         }
     }
 
-    int offset_in_block = -1;
+    short offset_in_block = -1;
     blknum_t inode_blk = ino2blk(inode_num, &offset_in_block);
     for (int i = 0; i < INODE_TABLE_ENTRIES; i++) {
         if (inode_table[i].inode_num == -1) {
@@ -1089,9 +1093,12 @@ static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
         int modify_res =  block_modify(block_with_free_space, data_block_offset, buf, data_size);
 
         target->d_inode.size += sizeof(struct dirent); // Increment the size of the inode
-        target->dirty = 1; // Mark the target inode as dirty
     }
-    parent->d_inode.nlinks++; // Increment the nlinks of the parent inode
-    parent->dirty = 1; // Mark the parent inode as dirty
+    // because of "."
+    target->d_inode.nlinks++;
+    target->dirty = 1;
 
+    // because of ".."
+    parent->d_inode.nlinks++;
+    parent->dirty = 1;
 }
