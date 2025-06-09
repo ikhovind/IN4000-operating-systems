@@ -13,6 +13,7 @@
 #include "screen.h"
 #include "fs.h"
 
+char buffer[100] = {0};
 
 int main(void)
 {
@@ -36,7 +37,8 @@ int main(void)
         return -1;
     }
 
-    fs_close(fd);
+    int rc = fs_close(fd);
+    rsprintf("File closed with return code: %d\n", rc);
 
     // Open the file for reading
     fd = fs_open("testfile.txt", MODE_RDONLY);
@@ -48,7 +50,6 @@ int main(void)
     rsprintf("Reading from 'testfile.txt'...\n");
 
     // Read from the file
-    char buffer[100] = {0};
     int bytes_read = fs_read(fd, buffer, sizeof(buffer) - 1);
     if (bytes_read < 0) {
         rsprintf("Failed to read from file.\n");
