@@ -396,23 +396,41 @@ int fs_write(int fd, char *buffer, int size)
     int block_counter = 0;
     
     while (remaining_size > 0) {
-        blknum_t curr_block = inode->d_inode.direct[block_counter++];
-        // TODO - should we instead allocate more data here? probably lol
+        blknum_t curr_block = inode->d_inode.direct[block_counter];
+        // allocate data if needed, data is written later
         if (curr_block == 0) {
-            return FSE_EOF;
+            curr_block = idx2blk(get_free_entry(m_super.dbmap));
+            if (curr_block < 0) {
+                rsprintf("No free data blocks available for writing\n");
+                return FSE_FULL; // No more data blocks available
+            }
+            inode->d_inode.direct[block_counter] = curr_block;
         }
         // if we have more than one block to write, then overwrite whole block
         if (remaining_size >= BLOCK_SIZE) {
-            block_write(curr_block, buffer);
+            int write_rc = block_write(curr_block, buffer);
+            if (write_rc < 0) {
+                rsprintf("Error writing to block %d\n", curr_block);
+                return write_rc; // Error writing block
+            }
             buffer += BLOCK_SIZE;
             remaining_size -= BLOCK_SIZE;
         }
         // if we have less than one block, then modify to not overwrite tail
         else {
-            block_modify(curr_block, 0, buffer, remaining_size);
+            int write_rc = block_modify(curr_block, 0, buffer, remaining_size);
+            if (write_rc < 0) {
+                rsprintf("Error writing to block %d\n", curr_block);
+                return write_rc; // Error writing block
+            }
             remaining_size -= remaining_size;
         }
+        block_counter++;
     }
+    // I assume we cannot 'append' or anything like that
+    inode->d_inode.size = size;
+    // dirty because we updated the size?
+    inode->dirty = 1;
 
     return 0;
 }
