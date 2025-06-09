@@ -30,7 +30,7 @@ static struct mem_inode inode_table[INODE_TABLE_ENTRIES];
 static int get_free_entry(unsigned char *bitmap);
 static int free_bitmap_entry(int entry, unsigned char *bitmap);
 static inode_t name2inode(char *name);
-static blknum_t ino2blk(inode_t ino);
+static blknum_t ino2blk(inode_t ino, short *offset);
 static blknum_t idx2blk(int index);
 static int load_inode(inode_t inode_num);
 static blknum_t get_block_with_room_for_direntry(inode_t inode, short* offset);
@@ -107,6 +107,7 @@ void fs_init(void)
     memset(root_inode.direct, 0, sizeof(root_inode.direct));
     ASSERT2(block_read(m_super.d_super.root_inode, buf) == 0, "Failed to read root inode from disk during init");
     memcpy(&root_inode, buf, sizeof(struct disk_inode));
+    root_inode.size = sizeof(struct disk_inode); // size of the inode structure
     inode_table[0].d_inode = root_inode;
     inode_table[0].inode_num = 0; // root inode number
     inode_table[0].open_count = 1; // root inode is always open
@@ -215,7 +216,6 @@ void fs_mkfs(void)
 
 int fs_open(const char *filename, int mode)
 {
-    // TODO - when trying to open a file named hello, the argument is given as "/hello" instead of "hello" like i expected??
     rsprintf("Opening file: %s\n", filename);
     inode_t inode_num = name2inode(filename);
     if (inode_num < 0) {
@@ -242,9 +242,10 @@ int fs_open(const char *filename, int mode)
                 new_inode.direct[i] = 0; // No data blocks yet
             }
 
+            // offset in bytes
+            int offset_in_block = -1;
             // Write the new inode to disk
-            blknum_t inode_block = ino2blk(inode_num);
-            int offset_in_block = inode_num % (BLOCK_SIZE / sizeof(struct disk_inode));
+            blknum_t inode_block = ino2blk(inode_num, &offset_in_block);
             if (block_modify(inode_block, offset_in_block, &new_inode, sizeof(struct disk_inode)) < 0) {
                 rsprintf("Failed to write new inode for file %s\n", filename);
                 return FSE_ADDDIR;
@@ -307,8 +308,9 @@ int fs_close(int fd)
     inode->pos = 0; // Reset position in the inode
     if (inode->open_count == 0) {
         if (inode->dirty) {
-            blknum_t inode_block = ino2blk(idx);
-            int rc = block_write(inode_block, &inode->d_inode);
+            short offset_in_block = -1;
+            blknum_t inode_block = ino2blk(idx, &offset_in_block);
+            int rc = block_modify(inode_block, offset_in_block, &inode->d_inode, sizeof(struct disk_inode));
             if (rc != 0) {
                 return rc;
             }
@@ -322,15 +324,22 @@ int fs_close(int fd)
 
 int fs_read(int fd, char *buffer, int size)
 {
+    rsprintf("Attempting to read %d bytes from fd %d\n", size, fd);
     char buf[BLOCK_SIZE] = {0};
 
-    rsprintf("Attempting to read %d bytes from fd %d\n", size, fd);
     int idx = current_running->filedes[fd].idx;
+    rsprintf("File descriptor %d corresponds to inode index %d\n", fd, idx);
     struct mem_inode *inode = &inode_table[idx];
+
+    // do not want to read more than the file size
+    if (inode->d_inode.size < inode->pos + size) {
+        rsprintf("requested size %d exceeds file size %d, adjusting size to read\n", inode->pos + size, inode->d_inode.size);
+        size = inode->d_inode.size - inode->pos;
+    }
 
     int first_block_read = inode->pos / BLOCK_SIZE;
     int index_into_first_block = inode->pos % BLOCK_SIZE; // Calculate where to start reading in the first block
-    //
+
     int last_block_read = (inode->pos + size) / BLOCK_SIZE;
     int last_index_into_last_block = (inode->pos + size - 1) % BLOCK_SIZE; // Calculate where to stop reading in the last block
 
@@ -388,6 +397,7 @@ int fs_read(int fd, char *buffer, int size)
 
 int fs_write(int fd, char *buffer, int size)
 {
+    rsprintf("Writing to fd %d, size %d\n", fd, size);
     int idx = current_running->filedes[fd].idx;
     struct mem_inode *inode = &inode_table[idx];
 
@@ -399,7 +409,8 @@ int fs_write(int fd, char *buffer, int size)
         blknum_t curr_block = inode->d_inode.direct[block_counter];
         // allocate data if needed, data is written later
         if (curr_block == 0) {
-            curr_block = idx2blk(get_free_entry(m_super.dbmap));
+            blknum_t free_entry = get_free_entry(m_super.dbmap);
+            curr_block = idx2blk(free_entry);
             if (curr_block < 0) {
                 rsprintf("No free data blocks available for writing\n");
                 return FSE_FULL; // No more data blocks available
@@ -515,9 +526,10 @@ int fs_mkdir(char *dirname)
     }
     buf[sizeof(struct disk_inode)] = -1; // mark the end of the directory entry
 
-    int new_inode_block = ino2blk(new_inode);
+    short offset_in_block = -1;
+    int new_inode_block = ino2blk(new_inode, &offset_in_block);
 
-    block_write(new_inode_block, buf);
+    block_modify(new_inode_block, offset_in_block, buf, sizeof(struct disk_inode));
 
     memset(buf, 0, sizeof(buf));
 
@@ -544,6 +556,10 @@ int fs_mkdir(char *dirname)
     if (modify_res < 0) {
         return FSE_ADDDIR; // Could not add directory entry
     }
+
+    struct mem_inode *cwd = &inode_table[cwd_inode];
+    cwd->d_inode.size += sizeof(struct dirent);
+    cwd->dirty = 1;
 
     int new_inode_table_idx = load_inode(new_inode);
     // increment target inode's nlinks
@@ -839,11 +855,12 @@ static int free_bitmap_entry(int entry, unsigned char *bitmap)
  * Returns the filesystem block (block number relative to the super
  * block) corresponding to the inode number passed.
  */
-static blknum_t ino2blk(inode_t ino)
+static blknum_t ino2blk(inode_t ino, short* offset_in_block)
 {
     if (ino < 0 || ino >= N_INODES) {
         return (blknum_t)-1; // Invalid inode number
     }
+    *offset_in_block = (ino % (BLOCK_SIZE / sizeof(struct disk_inode))) * sizeof(struct disk_inode);
     return ino/INODES_PER_BLOCK + 1;
 
 }
@@ -1004,7 +1021,6 @@ static blknum_t get_block_with_direntry(inode_t inode, char* linkname, short* of
 
 static int load_inode(inode_t inode_num) {
     // if it hasn't been loaded we need to load it
-    blknum_t inode_blk = ino2blk(inode_num);
     for (int i = 0; i < INODE_TABLE_ENTRIES; i++) {
         if (inode_table[i].inode_num == inode_num) {
             // already loaded
@@ -1012,10 +1028,12 @@ static int load_inode(inode_t inode_num) {
         }
     }
 
+    int offset_in_block = -1;
+    blknum_t inode_blk = ino2blk(inode_num, &offset_in_block);
     for (int i = 0; i < INODE_TABLE_ENTRIES; i++) {
         if (inode_table[i].inode_num == -1) {
             char buf[BLOCK_SIZE];
-            block_read(inode_blk, buf); // only one inode per buffer, right?
+            block_read_part(inode_blk, offset_in_block, sizeof(struct disk_inode), buf);
 
             struct disk_inode disk_inode = *((struct disk_inode*) buf);
 
@@ -1034,6 +1052,12 @@ static int load_inode(inode_t inode_num) {
 
 static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
     rsprintf("Inserting default directories for inode %d with parent inode %d\n", inode, parent_inode);
+
+    int target_inode_idx = load_inode(inode);
+    int parent_inode_idx = load_inode(inode);
+
+    struct mem_inode *target = &inode_table[target_inode_idx];
+    struct mem_inode *parent = &inode_table[parent_inode_idx];
 
     char buf[BLOCK_SIZE] = {0};
     for (int i = 0; i < 2; i++) {
@@ -1063,6 +1087,11 @@ static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
         int data_size = sizeof(struct dirent) + 1; // +1 for null terminator
         // Write the new entry to the free block
         int modify_res =  block_modify(block_with_free_space, data_block_offset, buf, data_size);
+
+        target->d_inode.size += sizeof(struct dirent); // Increment the size of the inode
+        target->dirty = 1; // Mark the target inode as dirty
     }
+    parent->d_inode.nlinks++; // Increment the nlinks of the parent inode
+    parent->dirty = 1; // Mark the parent inode as dirty
 
 }
