@@ -230,7 +230,7 @@ int fs_open(const char *filename, int mode)
             inode_num = get_free_entry(m_super.ibmap);
             if (inode_num < 0) {
                 rsprintf("No free inode available to create file %s\n", filename);
-                return inode_num; // Return error code
+                return FSE_NOMOREINODES; // Return error code
             }
 
             // Initialize the new inode
