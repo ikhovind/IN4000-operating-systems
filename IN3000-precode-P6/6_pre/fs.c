@@ -581,6 +581,11 @@ int fs_chdir(char *path)
     int cwd_inode_idx    = load_inode(current_running->cwd);
     int target_inode_idx = load_inode(new_dir);
 
+    // test if new_dir is valid directory
+    if (inode_table[target_inode_idx].d_inode.type != INTYPE_DIR) {
+        rsprintf("Path %s is not a directory\n", path);
+        return FSE_DIRISFILE; // Not a directory
+    }
     if (new_dir < 0) {
         // return whatever error code we got
         return new_dir;
