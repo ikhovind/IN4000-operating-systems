@@ -216,6 +216,11 @@ void fs_mkfs(void)
 
 int fs_open(const char *filename, int mode)
 {
+    if (strlen(filename) >= MAX_FILENAME_LEN) {
+        rsprintf("Filename '%s' is too long, maximum length is %d characters\n", filename, MAX_FILENAME_LEN - 1);
+        return FSE_NAMETOLONG;
+    }
+
     rsprintf("Opening file: %s\n", filename);
     inode_t inode_num = name2inode(filename);
     if (inode_num < 0) {
