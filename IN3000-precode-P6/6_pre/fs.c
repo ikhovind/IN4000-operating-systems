@@ -258,14 +258,18 @@ int fs_open(const char *filename, int mode)
             struct dirent new_entry = {
                 .inode = inode_num,
             };
-            strcpy(new_entry.name, filename); // TODO test if filename is too long
+            strcpy(new_entry.name, filename);
             char buf[BLOCK_SIZE] = {0};
             memcpy(buf, &new_entry, sizeof(struct dirent));
-            buf[sizeof(struct dirent)] = -1; // Null-terminate the entry
-            if (block_modify(dirent_block, data_block_offset, buf, sizeof(struct dirent)+1) < 0) {
+            buf[sizeof(struct dirent)] = EOF;
+            if (block_modify(dirent_block, data_block_offset, buf, sizeof(struct dirent) + 1) < 0) {
                 rsprintf("Failed to add directory entry for new file %s\n", filename);
-                return FSE_ADDDIR; // Could not add directory entry
+                return FSE_ADDDIR;
             }
+
+            int cwd_inode_idx = load_inode(current_running->cwd);
+            inode_table[cwd_inode_idx].d_inode.size += sizeof(struct dirent);
+            inode_table[cwd_inode_idx].dirty = 1;
 
             // continue fs_open with the newly created inode
             rsprintf("Successfully created file %s with inode %d\n", filename, inode_num);
