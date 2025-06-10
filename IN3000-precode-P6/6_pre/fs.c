@@ -704,11 +704,16 @@ int fs_rmdir(char *path)
 int fs_link(char *linkname, char *filename)
 {
     rsprintf("attempting to link %s to %s\n", linkname, filename);
+    if(strlen(linkname) >= MAX_FILENAME_LEN) {
+        rsprintf("Link name '%s' is too long, maximum length is %d characters\n", linkname, MAX_FILENAME_LEN - 1);
+        return FSE_NAMETOLONG;
+    }
+
     inode_t inode_target = name2inode(filename);
     if (inode_target < 0) {
         return FSE_NOTEXIST; // No such file
     }
-    load_inode(inode_target);
+    int target_idx = load_inode(inode_target);
 
     // Check if linkname already exists
     inode_t inode_link = name2inode(linkname);
@@ -722,24 +727,30 @@ int fs_link(char *linkname, char *filename)
     short data_block_offset = -1;
     blknum_t block_with_free_space = get_block_with_room_for_direntry(cwd_inode, &data_block_offset);
 
-
     struct dirent new_entry = (struct dirent) {
         .inode = inode_target,
-        .name = linkname[0],
     };
+    strcpy(new_entry.name, linkname);
 
-    // +1 for null terminator, -1 since the first char is included in sizeof
-    int data_size = sizeof(struct dirent) + strlen(linkname);
-
+    char buf[sizeof(struct dirent) + 1] = {0}; // +1 for null terminator
+    // Copy the new entry into the buffer
+    for (int i = 0; i < sizeof(struct dirent); i++) {
+        buf[i] = ((char *)&new_entry)[i];
+    }
+    buf[sizeof(struct dirent)] = EOF; // mark the end of the directory entry
     // Write the new entry to the free block
-    int modify_res =  block_modify(block_with_free_space, data_block_offset * sizeof(struct dirent), &new_entry, data_size);
 
-    if (modify_res < 0) {
+    if (block_modify(block_with_free_space, data_block_offset,buf , sizeof(struct dirent) + 1) < 0) {
         return FSE_ADDDIR; // Could not add directory entry
     }
 
     // increment target inode's nlinks
     inode_table[inode_target].d_inode.nlinks++;
+    int cwd_inode_idx = load_inode(cwd_inode);
+    inode_table[cwd_inode_idx].d_inode.size += sizeof(struct dirent);
+    inode_table[cwd_inode_idx].dirty = 1;
+
+
     
     return 1;
 }
@@ -751,7 +762,7 @@ int fs_unlink(char *linkname)
     if (inode_target < 0) {
         return FSE_NOTEXIST; // No such file
     }
-    load_inode(inode_target);
+    int target_idx = load_inode(inode_target);
 
     inode_t cwd_inode = current_running->cwd;
     struct mem_inode *cwd = &inode_table[cwd_inode];
@@ -761,30 +772,36 @@ int fs_unlink(char *linkname)
 
     // +1 for null terminator, -1 since the first char is included in sizeof
     int data_size = sizeof(struct dirent) + strlen(linkname);
-    int zero_buffer[MAX_FILENAME_LEN + sizeof(struct dirent)] = {0}; // buffer to write zeroes
+    int zero_buffer[sizeof(struct dirent)] = {0}; // buffer to write zeroes
 
-    // Write the new entry to the free block
-    int modify_res =  block_modify(block_with_direntry, data_block_offset, &zero_buffer, data_size);
-
-    if (modify_res < 0) {
-        return FSE_ADDDIR; // Could not remove link
+    // Remove the directory entry from the block (close the gap)
+    char dirbuf[BLOCK_SIZE] = {0};
+    block_read(block_with_direntry, dirbuf);
+    int num_dirents = 0;
+    // Count dirents in block
+    for (int i = 0; i < BLOCK_SIZE; i += sizeof(struct dirent)) {
+        struct dirent *entry = (struct dirent *)(dirbuf + i);
+        if (entry->inode == 0 && entry->name[0] == '\0') break;
+        num_dirents++;
     }
-
-    // if offset is zero, we know that we removed the last entry and should mark it as free
-    if (data_block_offset == 0) {
-        // If the first entry was removed, we need to free the block
-        // Free the data block in the bitmap
-        if (free_bitmap_entry(block_with_direntry, m_super.dbmap) < 0) {
-            return FSE_BITMAP; // Bitmap error
-        }
-        // // Also set the direct pointer to zero in the inode
-        for (int i = 0; i < INODE_NDIRECT; i++) {
-            if (inode_table[inode_target].d_inode.direct[i] == block_with_direntry) {
-                inode_table[inode_target].d_inode.direct[i] = 0;
-                break;
-            }
-        }
+    int remove_idx = data_block_offset / sizeof(struct dirent);
+    // Move all entries after the one to be removed one step back
+    for (int i = remove_idx; i < num_dirents - 1; i++) {
+        struct dirent *src = (struct dirent *)(dirbuf + (i + 1) * sizeof(struct dirent));
+        struct dirent *dst = (struct dirent *)(dirbuf + i * sizeof(struct dirent));
+        *dst = *src;
     }
+    // Change last entry to be empty
+    struct dirent *last = (struct dirent *)(dirbuf + (num_dirents - 1) * sizeof(struct dirent));
+    last->inode = 0;
+    last->name[0] = '\0';
+
+    block_write(block_with_direntry, dirbuf);
+
+    // Reduce parent inode size und mark dirty
+    int cwd_inode_idx = load_inode(current_running->cwd);
+    inode_table[cwd_inode_idx].d_inode.size -= sizeof(struct dirent);
+    inode_table[cwd_inode_idx].dirty = 1;
 
     // increment target inode's nlinks
     inode_table[inode_target].d_inode.nlinks--;
