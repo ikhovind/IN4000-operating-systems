@@ -35,7 +35,20 @@ int main(void)
         fs_close(fd);
         return -1;
     }
-    fs_link("tootfart", "testfile.txt");
+
+    // Test linking the file
+    if (fs_link("testlink", "testfile.txt") < 0) {
+        rsprintf("Failed to create link to file.\n");
+        fs_close(fd);
+        return -1;
+    }
+
+    if (fs_unlink("testlink") < 0) {
+        rsprintf("Failed to unlink the link.\n");
+        fs_close(fd);
+        return -1;
+    }
+    rsprintf("Link to 'testfile.txt' created and unlinked successfully.\n");
 
     int rc = fs_close(fd);
     rsprintf("File closed with return code: %d\n", rc);
@@ -62,11 +75,11 @@ int main(void)
 
     fs_close(fd);
 
-    // // Delete the file
-    // if (fs_unlink("testfile.txt") < 0) {
-    //     rsprintf("Failed to delete file.\n");
-    //     return -1;
-    // }
+    // Delete the file
+    if (fs_unlink("testfile.txt") < 0) {
+        rsprintf("Failed to delete file.\n");
+        return -1;
+    }
 
     rsprintf("File 'testfile.txt' deleted successfully.\n");
 
@@ -84,6 +97,12 @@ int main(void)
     }
     fs_close(fd);
     rsprintf("Confirmation file created successfully.\n");
+
+    if (fs_link("extralink", "confirm.txt") < 0) {
+        rsprintf("Failed to create link to confirmation file.\n");
+        return -1;
+    }
+    rsprintf("Link to confirmation file created successfully.\n");
 
     return 0;
 }
