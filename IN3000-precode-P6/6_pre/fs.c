@@ -804,18 +804,18 @@ int fs_unlink(char *linkname)
     inode_table[cwd_inode_idx].dirty = 1;
 
     // increment target inode's nlinks
-    inode_table[inode_target].d_inode.nlinks--;
+    inode_table[target_idx].d_inode.nlinks--;
 
-    if (inode_table[inode_target].d_inode.nlinks == 0) {
+    if (inode_table[target_idx].d_inode.nlinks == 0) {
         // If nlinks is zero, we can free the inode and its data blocks
         // Free the inode entry in the inode bitmap
-        if (free_bitmap_entry(inode_target, m_super.ibmap) < 0) {
+        if (free_bitmap_entry(target_idx, m_super.ibmap) < 0) {
             return FSE_BITMAP; // Bitmap error
         }
         // Free the data blocks used by this inode
         for (int i = 0; i < INODE_NDIRECT; i++) {
-            if (inode_table[inode_target].d_inode.direct[i] != 0) {
-                if (free_bitmap_entry(inode_table[inode_target].d_inode.direct[i], m_super.dbmap) < 0) {
+            if (inode_table[target_idx].d_inode.direct[i] != 0) {
+                if (free_bitmap_entry(inode_table[target_idx].d_inode.direct[i], m_super.dbmap) < 0) {
                     return FSE_BITMAP; // Bitmap error
                 }
             }
