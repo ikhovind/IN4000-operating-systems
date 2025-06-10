@@ -501,6 +501,7 @@ int fs_mkdir(char *dirname)
     // check if dirname is valid
     inode_t inode_target = name2inode(dirname);
     if (inode_target >= 0) {
+        rsprintf("Directory %s already exists with inode %d\n", dirname, inode_target);
         return FSE_EXIST; // Directory already exists
     }
 
@@ -605,8 +606,6 @@ int fs_rmdir(char *path)
         return FSE_DIRISFILE;
     }
 
-    // TODO - do we need to check open count?
-    // I assume so, so we do not remove working directories of other processes
     if (inode.open_count > 0) {
         return -1;
     }
@@ -627,12 +626,65 @@ int fs_rmdir(char *path)
     // set this to mark it as free in the global inode table
     inode.inode_num = -1;
 
-    // We are deleting one directory so need to reduce size of parent directory
+    /*
+    Remove the directory entry from the parent directory
+    */
+    short data_block_offset = -1;
+    blknum_t block_with_direntry = get_block_with_direntry(cwd_inode_idx, path, &data_block_offset);
+    if (block_with_direntry < 0) {
+        rsprintf("Could not find directory entry for %s in parent directory\n", path);
+        return block_with_direntry; // Return the error code we got
+    }
+    char buf[BLOCK_SIZE] = {0};
+    block_read(block_with_direntry, buf);
+    int num_dirents = 0;
+    // Count dirents in block
+    for (int i = 0; i < BLOCK_SIZE; i += sizeof(struct dirent)) {
+        struct dirent *entry = (struct dirent *)(buf + i);
+        if (entry->inode == 0 && entry->name[0] == '\0') break;
+        num_dirents++;
+    }
+    int remove_idx = data_block_offset / sizeof(struct dirent);
+    // Move all entries after the one to be removed one step back
+    for (int i = remove_idx; i < num_dirents - 1; i++) {
+        struct dirent *src = (struct dirent *)(buf + (i + 1) * sizeof(struct dirent));
+        struct dirent *dst = (struct dirent *)(buf + i * sizeof(struct dirent));
+        *dst = *src;
+    }
+    // Change last entry to be empty
+    struct dirent *last = (struct dirent *)(buf + (num_dirents - 1) * sizeof(struct dirent));
+    last->inode = 0;
+    last->name[0] = '\0';
+
+    block_write(block_with_direntry, buf);
+
     inode_table[cwd_inode_idx].d_inode.size -= sizeof(struct dirent);
     inode_table[cwd_inode_idx].dirty = 1;
+    rsprintf("Successfully removed directory entry for %s in parent directory (gap closed)\n", path);
+
+    // Free the inode entry in the inode bitmap
+    if (free_bitmap_entry(inode_num, m_super.ibmap) < 0) {
+        rsprintf("Could not free inode entry for %s in inode bitmap\n", path);
+        return FSE_BITMAP; 
+    }
+    rsprintf("Successfully freed inode entry for %s in inode bitmap\n", path);
+    // Free the data blocks used by this inode
+    for (int i = 0; i < INODE_NDIRECT; i++) {
+        if (inode.d_inode.direct[i] != 0) {
+            char zero_buf[BLOCK_SIZE] = {0};
+            zero_buf[0] = EOF; // Set EOF in the first byte to mark the block as empty
+            block_write(inode.d_inode.direct[i], zero_buf);
+            if (free_bitmap_entry(inode.d_inode.direct[i], m_super.dbmap) < 0) {
+                rsprintf("Could not free data block %d for inode %d in data block bitmap\n", inode.d_inode.direct[i], inode_num);
+                return FSE_BITMAP; // Bitmap error
+            }
+            rsprintf("Successfully freed data block %d for inode %d in data block bitmap\n", inode.d_inode.direct[i], inode_num);
+        }
+    }
+    rsprintf("Successfully removed directory %s with inode %d\n", path, inode_num);
 
     // return here just in case we get an error
-    return free_bitmap_entry(inode_idx, inode_bmap);
+    return free_bitmap_entry(inode_num, m_super.ibmap);
 }
 
 int fs_link(char *linkname, char *filename)
@@ -982,14 +1034,14 @@ static blknum_t get_block_with_room_for_direntry(inode_t inode, short* offset) {
             inode_table[inode_idx].d_inode.direct[i] = block;
 
             buf[0] = -1; // EOF at first entry, since we have no content, this is used when finding room for direntries etc.
-            block_write(block, buf); // Write the new block to disk
+            block_write(block, buf);
 
             *offset = 0;
             return block;
         }
         block_read(block, buf);
-        // Subtract dirent because we want to make sure that there is actually room for a direntry
-        for (int j = 0; j < BLOCK_SIZE - sizeof(struct dirent); j++) {
+        // Subtract dirent+1 because we want to make sure that there is actually room for a direntry and EOF marker
+        for (int j = 0; j < BLOCK_SIZE - sizeof(struct dirent)+1; j++) {
             if (buf[j] == EOF) {
                 *offset = j; // Return the offset in bytes
                 return block;
@@ -1058,47 +1110,31 @@ static void insert_default_dirs(inode_t inode, inode_t parent_inode) {
     rsprintf("Inserting default directories for inode %d with parent inode %d\n", inode, parent_inode);
 
     int target_inode_idx = load_inode(inode);
-    int parent_inode_idx = load_inode(inode);
-
     struct mem_inode *target = &inode_table[target_inode_idx];
-    struct mem_inode *parent = &inode_table[parent_inode_idx];
 
+    short data_block_offset = -1;
+    blknum_t block_with_free_space = get_block_with_room_for_direntry(inode, &data_block_offset);
     char buf[BLOCK_SIZE] = {0};
-    for (int i = 0; i < 2; i++) {
-        memset(buf, 0, sizeof(buf));
-        struct dirent curr_dir;
-        if (i == 0) {
-            curr_dir.inode = inode; // root inode
-            curr_dir.name[0] = '.'; // root directory name
-            curr_dir.name[1] = '\0'; // root directory name
-        }
-        else {
-            curr_dir.inode = parent_inode; // root inode
-            curr_dir.name[0] = '.'; // root directory name
-            curr_dir.name[1] = '.'; // root directory name
-            curr_dir.name[2] = '\0'; // root directory name
-        }
 
-        // now create a new entry in the cwd inode's data blocks
-        short data_block_offset = -1;
-        blknum_t block_with_free_space = get_block_with_room_for_direntry(inode, &data_block_offset);
+    // Entry .
+    struct dirent dot_entry;
+    dot_entry.inode = inode;
+    memset(dot_entry.name, 0, sizeof(dot_entry.name));
+    dot_entry.name[0] = '.';
+    // Entry ..
+    struct dirent dotdot_entry;
+    dotdot_entry.inode = parent_inode;
+    memset(dotdot_entry.name, 0, sizeof(dotdot_entry.name));
+    dotdot_entry.name[0] = '.';
+    dotdot_entry.name[1] = '.';
 
-        memcpy(buf, &curr_dir, sizeof(struct dirent));
+    memcpy(buf, &dot_entry, sizeof(struct dirent));
+    memcpy(buf + sizeof(struct dirent), &dotdot_entry, sizeof(struct dirent));
+    memcpy(buf + 2 * sizeof(struct dirent), EOF, 1); // Terminate the directory entries with EOF
+    block_write(block_with_free_space, buf);
 
-        buf[sizeof(struct dirent)] = -1;
-
-
-        int data_size = sizeof(struct dirent) + 1; // +1 for null terminator
-        // Write the new entry to the free block
-        int modify_res =  block_modify(block_with_free_space, data_block_offset, buf, data_size);
-
-        target->d_inode.size += sizeof(struct dirent); // Increment the size of the inode
-    }
-    // because of "."
-    target->d_inode.nlinks++;
+    // Update inode
+    target->d_inode.size = 2 * sizeof(struct dirent);
+    target->d_inode.nlinks = 2; // . & ..
     target->dirty = 1;
-
-    // because of ".."
-    parent->d_inode.nlinks++;
-    parent->dirty = 1;
 }
