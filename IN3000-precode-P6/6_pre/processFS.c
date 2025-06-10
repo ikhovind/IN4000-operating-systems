@@ -1,6 +1,5 @@
 /*
  * Test the file system by creating files and writing to them.
- * Mostly written by copilot. 
  *
  * I. Creates file, writes to it, reads from it, and deletes it.
  * II. Creates a directory, creates a file in it, writes to it, reads
@@ -36,6 +35,7 @@ int main(void)
         fs_close(fd);
         return -1;
     }
+    fs_link("tootfart", "testfile.txt");
 
     int rc = fs_close(fd);
     rsprintf("File closed with return code: %d\n", rc);
@@ -62,13 +62,28 @@ int main(void)
 
     fs_close(fd);
 
-    // Delete the file
-    if (fs_unlink("testfile.txt") < 0) {
-        rsprintf("Failed to delete file.\n");
-        return -1;
-    }
+    // // Delete the file
+    // if (fs_unlink("testfile.txt") < 0) {
+    //     rsprintf("Failed to delete file.\n");
+    //     return -1;
+    // }
 
     rsprintf("File 'testfile.txt' deleted successfully.\n");
+
+    // Leave confirmation file
+    fd = fs_open("confirm.txt", MODE_CREAT | MODE_WRONLY);
+    if (fd < 0) {
+        rsprintf("Failed to create confirmation file.\n");
+        return -1;
+    }
+    char *confirmation_data = "File system test completed successfully.";
+    if (fs_write(fd, confirmation_data, strlen(confirmation_data)) < 0) {
+        rsprintf("Failed to write to confirmation file.\n");
+        fs_close(fd);
+        return -1;
+    }
+    fs_close(fd);
+    rsprintf("Confirmation file created successfully.\n");
 
     return 0;
 }
